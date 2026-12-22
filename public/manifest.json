@@ -1,0 +1,18 @@
+{
+  "name": "Maraki Gebeya — ማራኪ ገበያ",
+  "short_name": "Maraki",
+  "description": "Buy • Sell • Rent • Discover across Ethiopia. Zero-commission marketplace with offline drafts.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FFFBF7",
+  "theme_color": "#D9480F",
+  "lang": "am",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='36' fill='%23D9480F'/%3E%3Cpath d='M48 134V58h20l28 42 28-42h20v76h-20V92l-28 40-28-40v42H48z' fill='%23FFFFFF'/%3E%3Ccircle cx='144' cy='50' r='14' fill='%23F59E0B'/%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

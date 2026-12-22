@@ -1,0 +1,6 @@
+{
+  "name": "Maraki Gebeya — ማራኪ ገበያ",
+  "description": "Ethiopia-focused multi-vendor marketplace for sales, rentals, services, jobs, freight logistics, merchants, and enterprises.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

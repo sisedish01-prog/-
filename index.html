@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="am">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Maraki Gebeya — ማራኪ ገበያ | Ethiopian Marketplace</title>
+    <meta name="description" content="Buy, sell, rent, hire, book services, and move freight across Ethiopia with verified shops and 0% commission on Maraki Gebeya." />
+    <meta property="og:site_name" content="Maraki Gebeya — ማራኪ ገበያ" />
+    <meta property="og:title" content="Maraki Gebeya — ማራኪ ገበያ | Ethiopian Marketplace" />
+    <meta property="og:description" content="Buy, sell, rent, hire, book services, and move freight across Ethiopia with verified shops and 0% commission." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Maraki Gebeya — ማራኪ ገበያ | Ethiopian Marketplace" />
+    <meta name="twitter:description" content="Buy, sell, rent, hire, book services, and move freight across Ethiopia with verified shops and 0% commission." />
+    <meta name="theme-color" content="#D9480F" />
+    <link rel="manifest" href="/manifest.json" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Maraki Gebeya — ማራኪ ገበያ",
+        "applicationCategory": "ShoppingApplication",
+        "operatingSystem": "All",
+        "description": "Buy, sell, rent, hire, book services, and move freight across Ethiopia with verified shops and 0% commission.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "ETB"
+        },
+        "areaServed": {
+          "@type": "Country",
+          "name": "Ethiopia"
+        }
+      }
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+Ethiopic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('maraki_theme_v1');
+          document.documentElement.dataset.theme = (t === 'emerald' || t === 'merkato') ? t : 'merkato';
+        } catch (e) {
+          document.documentElement.dataset.theme = 'merkato';
+        }
+      })();
+    </script>
+  </head>
+  <body class="bg-mk-bg text-mk-body antialiased selection:bg-mk-primary/15 selection:text-mk-primary">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

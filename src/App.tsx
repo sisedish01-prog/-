@@ -1,0 +1,1594 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Bookmark,
+  BookOpen,
+  Briefcase,
+  Building2,
+  CheckCircle2,
+  Heart,
+  Home,
+  LayoutDashboard,
+  MapPin,
+  MessageSquare,
+  Package,
+  Palette,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  Store,
+  Tag,
+  Truck,
+  WifiOff,
+  Wrench,
+  X,
+} from 'lucide-react';
+import type {
+  ApiEnvelope,
+  AppSnapshot,
+  AuthUser,
+  LanguageCode,
+  ListingAttributes,
+  ListingItem,
+  ListingType,
+  NotificationPreferences,
+  OfflineDraft,
+  PaymentMethod,
+  UserRole,
+} from './types';
+import { HERO_BANNER_IMAGE, MARKET_CATEGORIES, createInitialSeed } from './data/seed';
+import { LANGUAGE_LABELS, TRANSLATIONS } from './i18n/translations';
+import { UI_STRINGS, localizeListingType, localizeStatus } from './i18n/uiStrings';
+import { SERVICE_STRINGS, localizeSubcategoryLabel } from './i18n/serviceStrings';
+import { BUSINESS_STRINGS } from './i18n/businessStrings';
+import { CATALOG_STRINGS, localizeBookSubcategory } from './i18n/catalogStrings';
+import { applyPageSeo } from './utils/seo';
+import { filterAndSortListings } from './utils/search';
+import {
+  deleteOfflineDraft,
+  listOfflineDrafts,
+  saveOfflineDraft,
+} from './utils/indexedDb';
+import { ListingCard } from './components/ListingCard';
+import { SkeletonCard } from './components/SkeletonCard';
+import { ListingDetail } from './components/ListingDetail';
+import { ListingComposer } from './components/ListingComposer';
+import { PlansBilling } from './components/PlansBilling';
+import { DashboardHub } from './components/DashboardHub';
+import { DirectoryView } from './components/DirectoryView';
+import { InfoModal } from './components/InfoModal';
+import { AuthModal } from './components/AuthModal';
+
+type ViewMode = 'explore' | 'detail' | 'directory' | 'saved' | 'messages' | 'dashboard' | 'plans' | 'compose';
+type ThemeCode = 'merkato' | 'emerald';
+
+const SAVED_KEY = 'maraki_saved_ids_v1';
+const LANG_KEY = 'maraki_lang_v1';
+const THEME_KEY = 'maraki_theme_v1';
+const HERO_COFFEE_IMAGE = '/src/assets/images/listing_habesha_coffee_1797771892559.jpg';
+const SEARCH_BUTTON_LABELS: Record<LanguageCode, string> = {
+  am: 'ፈልግ',
+  en: 'Search',
+  om: 'Barbaadi',
+  ti: 'ድለ',
+  so: 'Raadi',
+};
+const THEME_LABELS: Record<LanguageCode, { merkato: string; emerald: string; aria: string }> = {
+  am: { merkato: 'መርካቶ', emerald: 'አረንጓዴ', aria: 'ገጽታ ቀይር' },
+  en: { merkato: 'Merkato', emerald: 'Green', aria: 'Switch theme' },
+  om: { merkato: 'Merkato', emerald: 'Magariisa', aria: 'Bifa jijjiiri' },
+  ti: { merkato: 'መርካቶ', emerald: 'ሓምለዋይ', aria: 'ቅዲ ቀይር' },
+  so: { merkato: 'Merkato', emerald: 'Cagaar', aria: 'Beddel muuqaalka' },
+};
+
+export default function App() {
+  const [lang, setLang] = useState<LanguageCode>(() => {
+    try {
+      const stored = localStorage.getItem(LANG_KEY) as LanguageCode | null;
+      if (stored && stored in TRANSLATIONS) return stored;
+    } catch {
+      // default to Amharic
+    }
+    return 'am';
+  });
+
+  const [theme, setTheme] = useState<ThemeCode>(() => {
+    try {
+      const stored = localStorage.getItem(THEME_KEY);
+      if (stored === 'emerald' || stored === 'merkato') return stored;
+    } catch {
+      // default to merkato
+    }
+    return 'merkato';
+  });
+  const isEmerald = theme === 'emerald';
+
+  const t = TRANSLATIONS[lang];
+  const ui = UI_STRINGS[lang];
+  const cs = CATALOG_STRINGS[lang];
+
+  const [snapshot, setSnapshot] = useState<AppSnapshot>(() => createInitialSeed());
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [view, setView] = useState<ViewMode>('explore');
+  const [selectedListingId, setSelectedListingId] = useState<string | null>(null);
+  const [editingDraft, setEditingDraft] = useState<OfflineDraft | null>(null);
+  const [editingListing, setEditingListing] = useState<ListingItem | null>(null);
+  const [activeRole, setActiveRole] = useState<UserRole>('seller');
+  const [infoModal, setInfoModal] = useState<'docs' | 'policies' | null>(null);
+  const [toast, setToast] = useState<string>('');
+
+  // Network / Offline mode
+  const [simulatedOffline, setSimulatedOffline] = useState(false);
+  const [browserOffline, setBrowserOffline] = useState(
+    typeof navigator !== 'undefined' ? !navigator.onLine : false
+  );
+  const isOffline = simulatedOffline || browserOffline;
+  const [offlineDrafts, setOfflineDrafts] = useState<OfflineDraft[]>([]);
+
+  const [savedIds, setSavedIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(SAVED_KEY);
+      return raw ? (JSON.parse(raw) as string[]) : ['lst-1042'];
+    } catch {
+      return ['lst-1042'];
+    }
+  });
+
+  // Search & advanced discovery filters
+  const [searchQuery, setSearchQuery] = useState('');
+  const [activeType, setActiveType] = useState<ListingType | 'all'>('all');
+  const [subcategoryFilter, setSubcategoryFilter] = useState('all');
+  const [locationFilter, setLocationFilter] = useState('all');
+  const [conditionFilter, setConditionFilter] = useState('all');
+  const [minPrice, setMinPrice] = useState('');
+  const [maxPrice, setMaxPrice] = useState('');
+  const [showMoreFilters, setShowMoreFilters] = useState(false);
+  const [verifiedOnly, setVerifiedOnly] = useState(false);
+  const [shopsOnly, setShopsOnly] = useState(false);
+  const [directoryTab, setDirectoryTab] = useState<'merchants' | 'organizations'>('merchants');
+  const [sellerFilter, setSellerFilter] = useState<{ id: string; name: string } | null>(null);
+  const [sortBy, setSortBy] = useState<'newest' | 'price_asc' | 'price_desc' | 'most_viewed'>('newest');
+  const [visibleLimit, setVisibleLimit] = useState(6);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    setTimeout(() => {
+      setToast((curr) => (curr === msg ? '' : curr));
+    }, 3200);
+  }, []);
+
+  const refreshBootstrap = useCallback(async () => {
+    try {
+      const res = await fetch('/api/v1/bootstrap');
+      if (res.ok) {
+        const json = (await res.json()) as ApiEnvelope<AppSnapshot>;
+        if (json.success && json.data) {
+          setSnapshot(json.data);
+        }
+      }
+    } catch {
+      // Retain existing snapshot offline
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshBootstrap();
+    listOfflineDrafts().then(setOfflineDrafts).catch(() => {});
+    fetch('/api/v1/auth/me')
+      .then((r) => r.json())
+      .then((json: ApiEnvelope<{ user: AuthUser | null }>) => {
+        if (json.success && json.data?.user) {
+          setCurrentUser(json.data.user);
+        }
+      })
+      .catch(() => {});
+  }, [refreshBootstrap]);
+
+  useEffect(() => {
+    const onOnline = () => setBrowserOffline(false);
+    const onOffline = () => setBrowserOffline(true);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LANG_KEY, lang);
+      document.documentElement.lang = lang;
+    } catch {
+      // ignore
+    }
+  }, [lang]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+      document.documentElement.dataset.theme = theme;
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', theme === 'emerald' ? '#0D683A' : '#D9480F');
+    } catch {
+      // ignore
+    }
+  }, [theme]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SAVED_KEY, JSON.stringify(savedIds));
+    } catch {
+      // ignore
+    }
+  }, [savedIds]);
+
+  const availableSubcategories = useMemo(() => {
+    if (activeType === 'all') return [];
+    return MARKET_CATEGORIES.find((c) => c.listingType === activeType)?.subcategories ?? [];
+  }, [activeType]);
+
+  const filteredListings = useMemo(
+    () =>
+      filterAndSortListings(snapshot.listings, {
+        query: searchQuery,
+        listingType: activeType,
+        subcategoryId: subcategoryFilter,
+        locationId: locationFilter,
+        condition: conditionFilter,
+        verifiedOnly,
+        shopsOnly,
+        sellerId: sellerFilter?.id,
+        minPrice: minPrice ? Number(minPrice) : undefined,
+        maxPrice: maxPrice ? Number(maxPrice) : undefined,
+        sortBy,
+      }),
+    [snapshot.listings, searchQuery, activeType, subcategoryFilter, locationFilter, conditionFilter, verifiedOnly, shopsOnly, sellerFilter, minPrice, maxPrice, sortBy]
+  );
+
+  const visibleListings = filteredListings.slice(0, visibleLimit);
+  const selectedListing = useMemo(
+    () => snapshot.listings.find((l) => l.id === selectedListingId) ?? null,
+    [snapshot.listings, selectedListingId]
+  );
+
+  const deepLinkHandledRef = useRef(false);
+
+  useEffect(() => {
+    if (deepLinkHandledRef.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('listing');
+    const viewParam = params.get('view');
+    if (viewParam === 'plans') {
+      deepLinkHandledRef.current = true;
+      setView('plans');
+      return;
+    }
+    if (viewParam === 'directory') {
+      deepLinkHandledRef.current = true;
+      const tabParam = params.get('tab');
+      if (tabParam === 'organizations' || tabParam === 'merchants') {
+        setDirectoryTab(tabParam);
+      }
+      setView('directory');
+      return;
+    }
+    if (!code) {
+      deepLinkHandledRef.current = true;
+      return;
+    }
+    if (snapshot.listings.length > 0) {
+      const matched = snapshot.listings.find((l) => l.listingCode.toLowerCase() === code.toLowerCase());
+      deepLinkHandledRef.current = true;
+      if (matched) {
+        setSelectedListingId(matched.id);
+        setView('detail');
+      }
+    }
+  }, [snapshot.listings]);
+
+  useEffect(() => {
+    applyPageSeo(view === 'detail' ? selectedListing : null, lang);
+    if (!deepLinkHandledRef.current) return;
+    try {
+      const url = new URL(window.location.href);
+      if (view === 'detail' && selectedListing) {
+        url.searchParams.set('listing', selectedListing.listingCode);
+        url.searchParams.delete('view');
+        url.searchParams.delete('tab');
+      } else if (view === 'plans') {
+        url.searchParams.set('view', 'plans');
+        url.searchParams.delete('listing');
+        url.searchParams.delete('tab');
+      } else if (view === 'directory') {
+        url.searchParams.set('view', 'directory');
+        url.searchParams.set('tab', directoryTab);
+        url.searchParams.delete('listing');
+      } else {
+        url.searchParams.delete('listing');
+        url.searchParams.delete('view');
+        url.searchParams.delete('tab');
+      }
+      window.history.replaceState({}, '', url.toString());
+    } catch {
+      // ignore history errors
+    }
+  }, [view, selectedListing, directoryTab, lang]);
+  const savedListings = useMemo(
+    () => snapshot.listings.filter((l) => savedIds.includes(l.id)),
+    [snapshot.listings, savedIds]
+  );
+
+  function toggleSave(listingId: string) {
+    setSavedIds((prev) => {
+      const exists = prev.includes(listingId);
+      showToast(exists ? ui.toastRemovedSaved : ui.toastSavedList);
+      return exists ? prev.filter((id) => id !== listingId) : [...prev, listingId];
+    });
+  }
+
+  async function openListing(listing: ListingItem) {
+    setSelectedListingId(listing.id);
+    setView('detail');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (!isOffline) {
+      try {
+        const res = await fetch(`/api/v1/listings/${listing.id}/view`, { method: 'POST' });
+        if (res.ok) {
+          const json = (await res.json()) as ApiEnvelope<{ views: number }>;
+          if (json.success && json.data) {
+            setSnapshot((prev) => ({
+              ...prev,
+              listings: prev.listings.map((item) =>
+                item.id === listing.id ? { ...item, views: json.data.views } : item
+              ),
+            }));
+          }
+        }
+      } catch {
+        // ignore offline
+      }
+    }
+  }
+
+  async function handlePublishListing(payload: {
+    clientUuid: string;
+    baseListingId?: string;
+    baseUpdatedAt?: string;
+    listingType: ListingType;
+    categoryId: string;
+    subcategoryId?: string;
+    title: string;
+    description: string;
+    priceEtb: number;
+    negotiable: boolean;
+    locationId: string;
+    attributes: ListingAttributes;
+    images: string[];
+  }): Promise<{ ok: boolean; error?: string; fields?: Record<string, string> }> {
+    try {
+      const isEditingExisting = Boolean(editingListing?.id);
+      const url = isEditingExisting ? `/api/v1/listings/${editingListing!.id}` : '/api/v1/listings';
+      const method = isEditingExisting ? 'PUT' : 'POST';
+
+      const res = await fetch(url, {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': payload.clientUuid,
+        },
+        body: JSON.stringify(payload),
+      });
+      const json = (await res.json()) as ApiEnvelope<ListingItem>;
+      if (!res.ok || !json.success || !json.data) {
+        return { ok: false, error: json.error?.message || 'Failed to save listing.', fields: json.error?.fields };
+      }
+      setSnapshot((prev) => ({
+        ...prev,
+        listings: [json.data, ...prev.listings.filter((l) => l.id !== json.data.id)],
+      }));
+      if (editingDraft) {
+        await deleteOfflineDraft(editingDraft.clientUuid);
+        setOfflineDrafts(await listOfflineDrafts());
+        setEditingDraft(null);
+      }
+      setEditingListing(null);
+      setActiveType('all');
+      setSearchQuery('');
+      setSelectedListingId(json.data.id);
+      setView('detail');
+      showToast(isEditingExisting ? `${ui.toastUpdated}: ${json.data.listingCode}` : `${ui.toastPublished}: ${json.data.listingCode}`);
+      return { ok: true };
+    } catch {
+      return { ok: false, error: ui.toastNetworkDraft };
+    }
+  }
+
+  async function handleDeleteListing(id: string) {
+    const res = await fetch(`/api/v1/listings/${id}`, { method: 'DELETE' });
+    if (res.ok) {
+      await refreshBootstrap();
+      if (selectedListingId === id) {
+        setSelectedListingId(null);
+        setView('explore');
+      }
+      showToast(ui.toastDeleted);
+    }
+  }
+
+  async function handleRenewListing(id: string) {
+    const res = await fetch(`/api/v1/listings/${id}/renew`, { method: 'POST' });
+    if (res.ok) {
+      await refreshBootstrap();
+      showToast(ui.toastRenewed);
+    }
+  }
+
+  async function handleSaveDraft(draft: OfflineDraft) {
+    await saveOfflineDraft(draft);
+    setOfflineDrafts(await listOfflineDrafts());
+    setEditingDraft(null);
+    setEditingListing(null);
+    setView('dashboard');
+    showToast(ui.toastDraftSaved);
+  }
+
+  async function handleDeleteDraft(clientUuid: string) {
+    await deleteOfflineDraft(clientUuid);
+    setOfflineDrafts(await listOfflineDrafts());
+    showToast(ui.toastDraftDeleted);
+  }
+
+  async function handleSyncDrafts() {
+    if (isOffline) return;
+    let syncedCount = 0;
+    let conflictCount = 0;
+    for (const draft of offlineDrafts) {
+      try {
+        const res = await fetch('/api/v1/listings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Idempotency-Key': draft.clientUuid },
+          body: JSON.stringify({
+            clientUuid: draft.clientUuid,
+            baseListingId: draft.baseListingId,
+            baseUpdatedAt: draft.baseUpdatedAt,
+            listingType: draft.listingType,
+            categoryId: draft.categoryId,
+            subcategoryId: draft.subcategoryId,
+            title: draft.title,
+            description: draft.description || ui.untitledDraft,
+            priceEtb: draft.priceEtb || 1000,
+            negotiable: draft.negotiable,
+            locationId: draft.locationId,
+            attributes: draft.attributes,
+            images: draft.images,
+          }),
+        });
+        if (res.status === 409) {
+          conflictCount += 1;
+          await saveOfflineDraft({ ...draft, syncState: 'conflict', syncError: ui.toastConflict });
+          continue;
+        }
+        if (res.ok) {
+          await deleteOfflineDraft(draft.clientUuid);
+          syncedCount += 1;
+        }
+      } catch {
+        // remain local
+      }
+    }
+    setOfflineDrafts(await listOfflineDrafts());
+    await refreshBootstrap();
+    if (conflictCount > 0) showToast(`${conflictCount} ${ui.toastConflict}`);
+    else if (syncedCount > 0) showToast(`${syncedCount} ${ui.toastSynced}`);
+  }
+
+  async function handleSaveSearch() {
+    try {
+      const res = await fetch('/api/v1/saved-searches', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: searchQuery || ui.allListingsQuery, listingType: activeType, locationId: locationFilter, verifiedOnly }),
+      });
+      if (res.ok) {
+        await refreshBootstrap();
+        showToast(ui.toastSearchSaved);
+      }
+    } catch {
+      showToast(ui.toastSearchOffline);
+    }
+  }
+
+  async function handleSendMessage(listingId: string, body: string, channel: 'in_app' | 'whatsapp' | 'telegram' | 'sms' | 'phone_reveal') {
+    try {
+      const res = await fetch('/api/v1/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ listingId, body, channel, senderName: currentUser?.name }),
+      });
+      if (res.ok) await refreshBootstrap();
+    } catch {
+      // ignore offline
+    }
+  }
+
+  async function handleSubmitReview(listingId: string, rating: number, comment: string) {
+    const res = await fetch('/api/v1/reviews', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ listingId, rating, comment, authorName: currentUser?.name || 'Verified Buyer' }),
+    });
+    if (res.ok) {
+      await refreshBootstrap();
+      showToast(ui.toastReviewAdded);
+    }
+  }
+
+  async function handleReplyReview(reviewId: string, reply: string) {
+    const res = await fetch(`/api/v1/reviews/${reviewId}/reply`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reply }),
+    });
+    if (res.ok) {
+      await refreshBootstrap();
+      showToast(ui.toastReplySaved);
+    }
+  }
+
+  async function handleApplyJob(listingId: string, payload: { applicantName: string; phone: string; cvReference: string; coverNote: string }) {
+    try {
+      const res = await fetch(`/api/v1/jobs/${listingId}/apply`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const json = (await res.json()) as ApiEnvelope<unknown>;
+      if (!res.ok || !json.success) return { ok: false, error: json.error?.message };
+      await refreshBootstrap();
+      return { ok: true };
+    } catch {
+      return { ok: false, error: ui.toastOfflineAction };
+    }
+  }
+
+  async function handleReportListing(listingId: string, reason: string, details: string) {
+    const res = await fetch('/api/v1/reports', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ listingId, reason, details }),
+    });
+    if (res.ok) {
+      await refreshBootstrap();
+      showToast(ui.toastReportQueued);
+    }
+  }
+
+  async function handleSubmitProof(payload: { planName: string; amountEtb: number; paymentMethod: PaymentMethod; transactionReference: string; receiptHashSha256: string }) {
+    try {
+      const res = await fetch('/api/v1/payment-proofs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...payload, userName: currentUser?.name }),
+      });
+      const json = (await res.json()) as ApiEnvelope<unknown>;
+      if (!res.ok || !json.success) return { ok: false, error: json.error?.message };
+      await refreshBootstrap();
+      return { ok: true };
+    } catch {
+      return { ok: false, error: ui.toastOfflineAction };
+    }
+  }
+
+  async function handleReviewProof(id: string, status: 'approved' | 'rejected', reason: string) {
+    const res = await fetch(`/api/v1/admin/payment-proofs/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status, reason }),
+    });
+    if (res.ok) {
+      await refreshBootstrap();
+      showToast(`${ui.toastProofPrefix} ${localizeStatus(status, ui)}`);
+    }
+  }
+
+  async function handleReviewVerification(id: string, status: 'approved' | 'rejected', reason: string) {
+    const res = await fetch(`/api/v1/admin/verifications/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status, reason }),
+    });
+    if (res.ok) {
+      await refreshBootstrap();
+      showToast(`${ui.toastVerificationPrefix} ${localizeStatus(status, ui)}`);
+    }
+  }
+
+  async function handleReviewReport(id: string, status: 'dismissed' | 'actioned', note: string) {
+    const res = await fetch(`/api/v1/admin/reports/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status, moderatorNote: note }),
+    });
+    if (res.ok) {
+      await refreshBootstrap();
+      showToast(`${ui.toastReportPrefix} ${localizeStatus(status, ui)}`);
+    }
+  }
+
+  async function handleReplyTicket(id: string, reply: string, status: 'answered' | 'resolved') {
+    const res = await fetch(`/api/v1/admin/tickets/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reply, status }),
+    });
+    if (res.ok) {
+      await refreshBootstrap();
+      showToast(ui.toastTicketUpdated);
+    }
+  }
+
+  async function handleAddLocation(payload: { region: string; city: string; subCity: string; labelAm: string }) {
+    const res = await fetch('/api/v1/admin/locations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) {
+      await refreshBootstrap();
+      showToast(ui.toastLocationAdded);
+    }
+  }
+
+  async function handleAddBranch(payload: { name: string; location: string; manager: string }) {
+    const res = await fetch('/api/v1/enterprise/branches', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) {
+      await refreshBootstrap();
+      showToast(ui.toastBranchCreated);
+    }
+  }
+
+  async function handleAddSku(payload: { sku: string; name: string; variant: string; branchId: string; quantity: number; lowStockThreshold: number; unitPriceEtb: number }) {
+    const res = await fetch('/api/v1/enterprise/inventory', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) {
+      await refreshBootstrap();
+      showToast(ui.toastSkuAdded);
+    }
+  }
+
+  async function handleBoostListing(listingId: string, days: 0 | 7 | 14 | 30) {
+    const res = await fetch(`/api/v1/listings/${listingId}/boost`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ days }),
+    });
+    if (res.ok) {
+      await refreshBootstrap();
+      showToast(days === 0 ? BUSINESS_STRINGS[lang].toastBoostStopped : BUSINESS_STRINGS[lang].toastBoosted);
+    }
+  }
+
+  async function handleAdjustStock(inventoryId: string, delta: number, reason: string) {
+    const res = await fetch(`/api/v1/enterprise/inventory/${inventoryId}/adjust`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ delta, reason }),
+    });
+    if (res.ok) {
+      await refreshBootstrap();
+      showToast(ui.toastInventoryUpdated);
+    }
+  }
+
+  async function handleUpdateJobApp(id: string, status: 'shortlisted' | 'rejected') {
+    const res = await fetch(`/api/v1/jobs/applications/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+    });
+    if (res.ok) {
+      await refreshBootstrap();
+      showToast(`${ui.toastAppPrefix} ${localizeStatus(status, ui)}`);
+    }
+  }
+
+  async function handleMarkNotificationsRead() {
+    const res = await fetch('/api/v1/notifications/read-all', { method: 'POST' });
+    if (res.ok) await refreshBootstrap();
+  }
+
+  async function handleUpdateNotifPrefs(prefs: Partial<NotificationPreferences>) {
+    const res = await fetch('/api/v1/notifications/prefs', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(prefs),
+    });
+    if (res.ok) {
+      await refreshBootstrap();
+      showToast(ui.toastPrefsSaved);
+    }
+  }
+
+  async function handleUpdateListingStatus(id: string, status: ListingItem['status']) {
+    const res = await fetch(`/api/v1/listings/${id}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+    });
+    if (res.ok) {
+      await refreshBootstrap();
+      showToast(`${ui.toastStatusPrefix} ${localizeStatus(status, ui)}`);
+    }
+  }
+
+  async function handleSubmitTicket(subject: string, category: string, message: string) {
+    const res = await fetch('/api/v1/support/tickets', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subject, category, message }),
+    });
+    if (res.ok) {
+      await refreshBootstrap();
+      showToast(ui.toastTicketOpened);
+    }
+  }
+
+  async function handleLogout() {
+    await fetch('/api/v1/auth/logout', { method: 'POST' });
+    setCurrentUser(null);
+    showToast(ui.toastSignedOut);
+  }
+
+  async function handleRequestOtp(phone: string) {
+    try {
+      const res = await fetch('/api/v1/auth/otp/request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone }),
+      });
+      const json = (await res.json()) as ApiEnvelope<{ sandboxCode: string }>;
+      if (!res.ok || !json.success) return { ok: false, error: json.error?.message };
+      return { ok: true, code: json.data.sandboxCode };
+    } catch {
+      return { ok: false, error: ui.toastOfflineAction };
+    }
+  }
+
+  async function handleVerifyOtp(phone: string, code: string) {
+    try {
+      const res = await fetch('/api/v1/auth/otp/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone, code }),
+      });
+      const json = (await res.json()) as ApiEnvelope<{ verified: boolean }>;
+      if (!res.ok || !json.success) return { ok: false, error: json.error?.message };
+      return { ok: true };
+    } catch {
+      return { ok: false, error: ui.toastOfflineAction };
+    }
+  }
+
+  function resetFilters() {
+    setSearchQuery('');
+    setActiveType('all');
+    setSubcategoryFilter('all');
+    setLocationFilter('all');
+    setConditionFilter('all');
+    setMinPrice('');
+    setMaxPrice('');
+    setVerifiedOnly(false);
+    setShopsOnly(false);
+    setSellerFilter(null);
+    setSortBy('newest');
+  }
+
+  const categoryTabs: { id: ListingType | 'all'; label: string; iconColor: string; circleBg: string; Icon: typeof Package }[] = [
+    { id: 'all', label: t.allCategories, iconColor: 'text-mk-primary', circleBg: 'bg-mk-primary-soft', Icon: Home },
+    { id: 'sales', label: t.sales, iconColor: 'text-mk-secondary', circleBg: 'bg-[#E9F5EE]', Icon: Tag },
+    { id: 'books', label: cs.booksTabLabel, iconColor: 'text-[#8B4513]', circleBg: 'bg-[#FAF3E8]', Icon: BookOpen },
+    { id: 'rentals', label: t.rentals, iconColor: 'text-[#B45309]', circleBg: 'bg-[#FEF7E6]', Icon: Building2 },
+    { id: 'services', label: t.services, iconColor: 'text-[#52635B]', circleBg: 'bg-[#EFF3F1]', Icon: Wrench },
+    { id: 'jobs', label: t.jobs, iconColor: 'text-[#14231C]', circleBg: 'bg-[#E8ECEA]', Icon: Briefcase },
+    { id: 'logistics', label: t.logistics, iconColor: 'text-[#D9480F]', circleBg: 'bg-[#FFF1E8]', Icon: Truck },
+  ];
+
+  const navItems: { id: ViewMode; label: string }[] = [
+    { id: 'explore', label: t.navExplore },
+    { id: 'directory', label: cs.directoryNavLabel },
+    { id: 'saved', label: t.navSaved },
+    { id: 'messages', label: t.navMessages },
+    { id: 'dashboard', label: t.navDashboard },
+    { id: 'plans', label: t.navPlans },
+  ];
+
+  return (
+    <div className="min-h-screen flex flex-col bg-mk-bg text-mk-body">
+      {isOffline && (
+        <div role="status" className="bg-mk-warn-bg text-mk-warn-text px-4 py-2 text-xs font-medium flex flex-wrap items-center justify-center gap-3 border-b border-mk-accent/25">
+          <span className="inline-flex items-center gap-1.5">
+            <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{t.offlineBanner}</span>
+          </span>
+          {simulatedOffline && (
+            <button type="button" onClick={() => setSimulatedOffline(false)} className="underline font-semibold cursor-pointer">
+              {t.goOnline}
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Strict 3-Zone Top Bar */}
+      <header
+        className={`sticky top-0 z-30 h-16 backdrop-blur-sm border-b transition-colors ${
+          isEmerald
+            ? 'bg-mk-primary text-white border-mk-primary-hover'
+            : 'bg-white/95 text-mk-text border-mk-border'
+        }`}
+      >
+        <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4 sm:gap-8">
+          <button
+            type="button"
+            onClick={() => { setView('explore'); setSelectedListingId(null); }}
+            className={`inline-flex items-center gap-2 text-lg font-extrabold tracking-tight whitespace-nowrap shrink-0 cursor-pointer ${
+              isEmerald ? 'text-white' : 'text-mk-primary'
+            }`}
+          >
+            {isEmerald ? (
+              <svg viewBox="0 0 24 16" className="h-4 w-6 rounded-[2px] shrink-0 ring-1 ring-white/30" aria-hidden="true">
+                <rect width="24" height="5.34" fill="#078930" />
+                <rect y="5.33" width="24" height="5.34" fill="#FCDD09" />
+                <rect y="10.66" width="24" height="5.34" fill="#DA121A" />
+                <circle cx="12" cy="8" r="3" fill="#0F47AF" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 36 32" className="h-7 w-8 shrink-0" aria-hidden="true">
+                <path d="M2 29V4h7l9 14 9-14h7v25h-6.5V14.5L18 28.5 8.5 14.5V29H2z" fill="#D9480F" />
+                <path d="M27 4h7l-7 10V4z" fill="#F59E0B" />
+              </svg>
+            )}
+            <span>{t.brand}</span>
+          </button>
+
+          <nav className="hidden md:flex items-center gap-3.5 lg:gap-6 text-xs lg:text-sm font-medium" aria-label="Primary navigation">
+            {navItems.map((item) => {
+              const active = view === item.id || (item.id === 'explore' && view === 'detail');
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => { setView(item.id); if (item.id !== 'detail') setSelectedListingId(null); }}
+                  className={`py-1 whitespace-nowrap shrink-0 border-b-2 transition-colors cursor-pointer ${
+                    isEmerald
+                      ? active
+                        ? 'border-mk-accent text-white font-semibold'
+                        : 'border-transparent text-white/85 hover:text-white'
+                      : active
+                        ? 'border-mk-primary text-mk-primary font-semibold'
+                        : 'border-transparent text-mk-body hover:text-mk-primary'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setTheme((prev) => (prev === 'merkato' ? 'emerald' : 'merkato'))}
+              aria-label={THEME_LABELS[lang].aria}
+              title={`${THEME_LABELS[lang].aria}: ${isEmerald ? THEME_LABELS[lang].merkato : THEME_LABELS[lang].emerald}`}
+              className={`min-h-[38px] min-w-[38px] px-2 rounded-lg border inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                isEmerald
+                  ? 'border-white/25 bg-white/10 text-white hover:bg-white/20'
+                  : 'border-mk-border bg-mk-bg text-mk-text hover:border-mk-primary'
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className={`h-3 w-3 rounded-full shrink-0 ${isEmerald ? 'bg-[#D9480F]' : 'bg-[#0D683A]'}`}
+              />
+              <Palette className="h-3.5 w-3.5 hidden sm:inline shrink-0" aria-hidden="true" />
+            </button>
+            <select
+              aria-label="Language"
+              value={lang}
+              onChange={(e) => setLang(e.target.value as LanguageCode)}
+              className={`min-h-[38px] px-2 rounded-lg border text-xs font-semibold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mk-accent ${
+                isEmerald
+                  ? 'border-white/25 bg-white/10 text-white [&>option]:text-[#14231C]'
+                  : 'border-mk-border bg-mk-bg text-mk-text'
+              }`}
+            >
+              {(['am', 'en', 'om', 'ti', 'so'] as LanguageCode[]).map((code) => (
+                <option key={code} value={code}>
+                  {LANGUAGE_LABELS[code]}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => { setEditingDraft(null); setEditingListing(null); setView('compose'); }}
+              className="hidden sm:inline-flex items-center min-h-[38px] px-4 py-1.5 rounded-lg bg-mk-accent hover:bg-mk-accent-hover text-[#1F1612] text-xs sm:text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-[0_1px_2px_rgba(20,35,28,0.12)]"
+            >
+              {t.postListing}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-5 sm:pt-6 pb-24 md:pb-12">
+        {view === 'explore' && (
+          <div className="space-y-6 sm:space-y-8">
+            <section className="relative grid grid-cols-1 lg:grid-cols-12 items-stretch rounded-2xl overflow-hidden bg-gradient-to-br from-mk-primary-hover via-mk-primary to-mk-primary-end hero-shadow">
+              <div className={`relative z-10 flex flex-col justify-between gap-5 ${isEmerald ? 'lg:col-span-8 p-5 sm:p-8' : 'lg:col-span-7 p-6 sm:p-9 lg:pr-12 gap-6'}`}>
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="inline-flex items-center gap-1 p-0.5 bg-white/15 backdrop-blur-sm rounded-lg border border-white/20" role="group" aria-label={THEME_LABELS[lang].aria}>
+                        <button
+                          type="button"
+                          onClick={() => setTheme('merkato')}
+                          className={`inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                            !isEmerald ? 'bg-white text-[#D9480F]' : 'text-white/90 hover:bg-white/15'
+                          }`}
+                        >
+                          <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-[#D9480F] ring-1 ring-white/40" />
+                          <span>{THEME_LABELS[lang].merkato}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setTheme('emerald')}
+                          className={`inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                            isEmerald ? 'bg-white text-[#0D683A]' : 'text-white/90 hover:bg-white/15'
+                          }`}
+                        >
+                          <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-[#0D683A] ring-1 ring-white/40" />
+                          <span>{THEME_LABELS[lang].emerald}</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <button type="button" onClick={() => setSimulatedOffline((prev) => !prev)} className="text-xs text-white/90 hover:text-white underline-offset-2 hover:underline cursor-pointer whitespace-nowrap">
+                      {isOffline ? t.goOnline : t.simulateOffline}
+                    </button>
+                  </div>
+
+                  <h1 className="text-2xl sm:text-4xl lg:text-[40px] font-extrabold tracking-tight text-white leading-[1.15] max-w-xl">
+                    {t.heroTitle}
+                  </h1>
+                  <p className="text-xs sm:text-[15px] text-white/90 max-w-xl leading-relaxed">
+                    {t.heroSubtitle}
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      document.getElementById('marketplace-results')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }}
+                    className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-0 bg-white rounded-xl p-1.5 shadow-[0_10px_24px_-12px_rgba(20,35,28,0.28)]"
+                  >
+                    <div className="relative flex-1 min-w-0">
+                      <Search className="h-4 w-4 text-mk-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                      <input
+                        type="search"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        aria-label={t.searchPlaceholder}
+                        placeholder={t.searchPlaceholder}
+                        className="w-full min-h-[42px] pl-9 pr-3 rounded-lg bg-transparent text-sm text-mk-text placeholder:text-mk-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mk-primary"
+                      />
+                    </div>
+                    <span className="hidden sm:block h-6 w-px bg-mk-border mx-1 shrink-0" aria-hidden="true" />
+                    <div className="relative sm:w-48 shrink-0">
+                      <MapPin className="h-4 w-4 text-mk-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                      <select
+                        aria-label={t.allLocations}
+                        value={locationFilter}
+                        onChange={(e) => setLocationFilter(e.target.value)}
+                        className="w-full min-h-[42px] pl-8 pr-2 rounded-lg bg-transparent text-sm text-mk-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mk-primary cursor-pointer"
+                      >
+                        <option value="all">{t.allLocations}</option>
+                        {snapshot.locations.map((loc) => (
+                          <option key={loc.id} value={loc.id}>
+                            {lang === 'am' || lang === 'ti' ? loc.labelAm : loc.labelEn}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <button
+                      type="submit"
+                      className="min-h-[42px] px-5 rounded-lg bg-mk-accent hover:bg-mk-accent-hover text-[#1F1612] text-sm font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer sm:ml-1"
+                    >
+                      {SEARCH_BUTTON_LABELS[lang]}
+                    </button>
+                  </form>
+                  <p className="text-xs text-mk-warn-bg font-medium">{t.zeroCommissionNote}</p>
+                </div>
+              </div>
+
+              {isEmerald ? (
+                <div className="hidden lg:block lg:col-span-4 relative min-h-full overflow-hidden bg-mk-primary-hover">
+                  <img
+                    src={HERO_BANNER_IMAGE}
+                    alt={ui.heroImageAlt}
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover object-center opacity-95"
+                  />
+                  <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-r from-mk-primary via-mk-primary/25 to-transparent" />
+                </div>
+              ) : (
+                <div className="lg:col-span-5 relative min-h-[210px] lg:min-h-full overflow-hidden">
+                  <div
+                    aria-hidden="true"
+                    className="hidden lg:block absolute inset-y-0 -left-10 w-24 bg-mk-accent -skew-x-12 z-[1]"
+                  />
+                  <div className="relative h-full w-full lg:merkato-slash-panel bg-mk-primary-hover overflow-hidden">
+                    <img
+                      src={HERO_BANNER_IMAGE}
+                      alt={ui.heroImageAlt}
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover object-center"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="hidden sm:block absolute inset-y-0 right-0 w-[44%] border-l-[5px] border-white merkato-photo-slice overflow-hidden shadow-lg"
+                    >
+                      <img
+                        src={HERO_COFFEE_IMAGE}
+                        alt=""
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+            </section>
+
+            {/* Category Scroller + Advanced Filters */}
+            <section id="marketplace-results" className="space-y-4">
+              {isEmerald ? (
+                <div className="space-y-4 border-b border-mk-border pb-4">
+                  <div className="flex items-start gap-3 sm:gap-6 overflow-x-auto no-scrollbar py-1">
+                    {categoryTabs.map((cat) => {
+                      const Icon = cat.Icon;
+                      const active = activeType === cat.id;
+                      return (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          onClick={() => { setActiveType(cat.id); setSubcategoryFilter('all'); setVisibleLimit(6); }}
+                          className="flex flex-col items-center gap-1.5 shrink-0 min-w-[64px] sm:min-w-[76px] group cursor-pointer"
+                        >
+                          <span
+                            className={`h-12 w-12 sm:h-14 sm:w-14 rounded-full flex items-center justify-center transition-all border ${
+                              active
+                                ? 'bg-mk-primary border-mk-primary text-white shadow-sm scale-105'
+                                : `${cat.circleBg} border-mk-border group-hover:border-mk-primary`
+                            }`}
+                          >
+                            <Icon className={`h-5 w-5 sm:h-6 sm:w-6 ${active ? 'text-white' : cat.iconColor}`} strokeWidth={2} aria-hidden="true" />
+                          </span>
+                          <span className={`text-[11px] sm:text-xs leading-tight text-center whitespace-nowrap ${active ? 'text-mk-primary font-bold' : 'text-mk-body font-medium'}`}>
+                            {cat.label}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setShowMoreFilters((prev) => !prev)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-mk-border-strong bg-white text-mk-body hover:border-mk-primary cursor-pointer whitespace-nowrap font-medium"
+                    >
+                      <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{ui.moreFilters}</span>
+                    </button>
+
+                    <label className="inline-flex items-center gap-1.5 text-mk-body cursor-pointer whitespace-nowrap font-medium">
+                      <input type="checkbox" checked={verifiedOnly} onChange={(e) => setVerifiedOnly(e.target.checked)} className="h-3.5 w-3.5 accent-mk-secondary" />
+                      <CheckCircle2 className="h-3.5 w-3.5 text-mk-secondary" strokeWidth={2.2} aria-hidden="true" />
+                      <span>{t.verifiedOnly}</span>
+                    </label>
+
+                    <select aria-label={t.sortNewest} value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)} className="rounded-lg border border-mk-border-strong bg-white px-2.5 py-1.5 text-xs text-mk-text">
+                      <option value="newest">{t.sortNewest}</option>
+                      <option value="price_asc">{t.sortPriceAsc}</option>
+                      <option value="price_desc">{t.sortPriceDesc}</option>
+                      <option value="most_viewed">{t.sortMostViewed}</option>
+                    </select>
+
+                    <button type="button" onClick={handleSaveSearch} className="inline-flex items-center gap-1 text-mk-primary font-medium hover:underline cursor-pointer whitespace-nowrap">
+                      <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{t.saveSearch}</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-4 border-b border-mk-border pb-3.5">
+                  <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 sm:pb-0">
+                    {categoryTabs.map((cat) => {
+                      const Icon = cat.Icon;
+                      const active = activeType === cat.id;
+                      return (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          onClick={() => { setActiveType(cat.id); setSubcategoryFilter('all'); setVisibleLimit(6); }}
+                          className={`min-h-[42px] px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                            active
+                              ? 'bg-mk-primary text-white shadow-[0_6px_14px_-8px_rgba(217,72,15,0.65)]'
+                              : 'bg-white border border-mk-border-strong text-mk-text hover:border-mk-primary'
+                          }`}
+                        >
+                          <Icon className={`h-4 w-4 ${active ? 'text-white' : cat.iconColor}`} strokeWidth={2} aria-hidden="true" />
+                          <span>{cat.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setShowMoreFilters((prev) => !prev)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-mk-border-strong bg-white text-mk-body hover:border-mk-primary cursor-pointer whitespace-nowrap font-medium"
+                    >
+                      <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{ui.moreFilters}</span>
+                    </button>
+
+                    <label className="inline-flex items-center gap-1.5 text-mk-body cursor-pointer whitespace-nowrap font-medium">
+                      <input type="checkbox" checked={verifiedOnly} onChange={(e) => setVerifiedOnly(e.target.checked)} className="h-3.5 w-3.5 accent-mk-secondary" />
+                      <CheckCircle2 className="h-3.5 w-3.5 text-mk-secondary" strokeWidth={2.2} aria-hidden="true" />
+                      <span>{t.verifiedOnly}</span>
+                    </label>
+
+                    <select aria-label={t.sortNewest} value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)} className="rounded-lg border border-mk-border-strong bg-white px-2.5 py-1.5 text-xs text-mk-text">
+                      <option value="newest">{t.sortNewest}</option>
+                      <option value="price_asc">{t.sortPriceAsc}</option>
+                      <option value="price_desc">{t.sortPriceDesc}</option>
+                      <option value="most_viewed">{t.sortMostViewed}</option>
+                    </select>
+
+                    <button type="button" onClick={handleSaveSearch} className="inline-flex items-center gap-1 text-mk-primary font-medium hover:underline cursor-pointer whitespace-nowrap">
+                      <Bookmark className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{t.saveSearch}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Quick browse strip for Books, Merchants & Organizations */}
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveType('books');
+                    setSubcategoryFilter('all');
+                    setVisibleLimit(6);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#8B4513]/25 bg-[#FAF3E8] text-[#5C2E0E] font-semibold hover:border-[#8B4513] transition-colors cursor-pointer"
+                >
+                  <BookOpen className="h-3.5 w-3.5 text-[#8B4513]" aria-hidden="true" />
+                  <span>{cs.quickBrowseBooks}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDirectoryTab('merchants');
+                    setView('directory');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-mk-border-strong bg-white text-mk-text font-semibold hover:border-mk-primary hover:text-mk-primary transition-colors cursor-pointer"
+                >
+                  <Store className="h-3.5 w-3.5 text-mk-primary" aria-hidden="true" />
+                  <span>{cs.quickBrowseMerchants}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDirectoryTab('organizations');
+                    setView('directory');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-mk-border-strong bg-white text-mk-text font-semibold hover:border-mk-secondary hover:text-mk-secondary transition-colors cursor-pointer"
+                >
+                  <Building2 className="h-3.5 w-3.5 text-mk-secondary" aria-hidden="true" />
+                  <span>{cs.quickBrowseOrgs}</span>
+                </button>
+              </div>
+
+              {sellerFilter && (
+                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-mk-primary/25 bg-mk-primary-soft/60 px-3.5 py-2 text-xs text-mk-text">
+                  <Store className="h-3.5 w-3.5 text-mk-primary shrink-0" aria-hidden="true" />
+                  <span>
+                    {cs.filteringBySellerPrefix}{' '}
+                    <strong className="font-bold">{sellerFilter.name}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSellerFilter(null)}
+                    className="ml-auto inline-flex items-center gap-1 font-semibold text-mk-primary hover:underline cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{cs.clearSellerFilter}</span>
+                  </button>
+                </div>
+              )}
+
+              {availableSubcategories.length > 0 && (
+                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5" role="group" aria-label={ui.subcategory}>
+                  <button
+                    type="button"
+                    onClick={() => { setSubcategoryFilter('all'); setVisibleLimit(6); }}
+                    className={`min-h-[34px] px-3.5 py-1 rounded-full text-xs font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+                      subcategoryFilter === 'all'
+                        ? 'bg-mk-primary border-mk-primary text-white'
+                        : 'bg-white border-mk-border-strong text-mk-body hover:border-mk-primary'
+                    }`}
+                  >
+                    {activeType === 'services'
+                      ? SERVICE_STRINGS[lang].allServicesChip
+                      : activeType === 'books'
+                        ? cs.allBooksChip
+                        : ui.allSubcategories}
+                  </button>
+                  {availableSubcategories.map((sub) => {
+                    const active = subcategoryFilter === sub.id;
+                    const label = activeType === 'books'
+                      ? localizeBookSubcategory(sub, lang)
+                      : localizeSubcategoryLabel(sub, lang);
+                    return (
+                      <button
+                        key={sub.id}
+                        type="button"
+                        onClick={() => { setSubcategoryFilter(sub.id); setVisibleLimit(6); }}
+                        className={`min-h-[34px] px-3.5 py-1 rounded-full text-xs font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-mk-primary border-mk-primary text-white'
+                            : 'bg-white border-mk-border-strong text-mk-body hover:border-mk-primary'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {showMoreFilters && (
+                <div className="bg-white rounded-xl border border-mk-border p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                  <div>
+                    <label htmlFor="flt-subcat" className="block text-mk-muted mb-1">{ui.subcategory}</label>
+                    <select id="flt-subcat" value={subcategoryFilter} onChange={(e) => setSubcategoryFilter(e.target.value)} className="w-full rounded-lg border border-mk-border-strong bg-white px-2.5 py-1.5">
+                      <option value="all">{ui.allSubcategories}</option>
+                      {availableSubcategories.map((sub) => (
+                        <option key={sub.id} value={sub.id}>
+                          {activeType === 'books' ? localizeBookSubcategory(sub, lang) : localizeSubcategoryLabel(sub, lang)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="flt-cond" className="block text-mk-muted mb-1">{ui.condition}</label>
+                    <select id="flt-cond" value={conditionFilter} onChange={(e) => setConditionFilter(e.target.value)} className="w-full rounded-lg border border-mk-border-strong bg-white px-2.5 py-1.5">
+                      <option value="all">{ui.anyCondition}</option>
+                      <option value="new">{ui.condNew}</option>
+                      <option value="like_new">{ui.condLikeNew}</option>
+                      <option value="used">{ui.condUsed}</option>
+                      <option value="refurbished">{ui.condRefurbished}</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="flt-min" className="block text-mk-muted mb-1">{ui.minPriceEtb}</label>
+                    <input id="flt-min" type="number" min={0} value={minPrice} onChange={(e) => setMinPrice(e.target.value)} placeholder="0" className="w-full rounded-lg border border-mk-border-strong px-2.5 py-1.5 tabular-nums" />
+                  </div>
+                  <div>
+                    <label htmlFor="flt-max" className="block text-mk-muted mb-1">{ui.maxPriceEtb}</label>
+                    <input id="flt-max" type="number" min={0} value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} placeholder={ui.any} className="w-full rounded-lg border border-mk-border-strong px-2.5 py-1.5 tabular-nums" />
+                  </div>
+                  <div className="sm:col-span-2 lg:col-span-4 pt-1 border-t border-mk-divider flex items-center gap-4">
+                    <label className="inline-flex items-center gap-2 text-mk-body font-medium cursor-pointer">
+                      <input type="checkbox" checked={shopsOnly} onChange={(e) => { setShopsOnly(e.target.checked); setVisibleLimit(6); }} className="h-3.5 w-3.5 accent-mk-primary" />
+                      <span>{BUSINESS_STRINGS[lang].shopsOnlyFilter}</span>
+                    </label>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between text-xs text-mk-muted">
+                <p className="font-latin tabular-nums">{filteredListings.length} {t.resultsCount}</p>
+                {offlineDrafts.length > 0 && (
+                  <button type="button" onClick={() => setView('dashboard')} className="text-mk-warn-text font-medium underline cursor-pointer">
+                    {offlineDrafts.length} {ui.offlineDraftsCount}
+                  </button>
+                )}
+              </div>
+
+              {loading ? (
+                <div className={`grid ${isEmerald ? 'grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6'}`}>
+                  {[1, 2, 3, 4, 5, 6].map((n) => <SkeletonCard key={n} />)}
+                </div>
+              ) : filteredListings.length === 0 ? (
+                <div className="bg-white rounded-xl border border-mk-border p-12 text-center space-y-3">
+                  <p className="text-base font-semibold text-mk-text">{t.noResultsTitle}</p>
+                  <p className="text-sm text-mk-muted">{t.noResultsDesc}</p>
+                  <button type="button" onClick={resetFilters} className="mt-2 px-5 py-2 rounded-lg bg-mk-primary text-white text-sm font-semibold hover:bg-mk-primary-hover cursor-pointer">
+                    {t.resetFilters}
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className={`grid ${isEmerald ? 'grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6'}`}>
+                    {visibleListings.map((item) => (
+                      <ListingCard
+                        key={item.id}
+                        listing={item}
+                        locations={snapshot.locations}
+                        lang={lang}
+                        t={t}
+                        isSaved={savedIds.includes(item.id)}
+                        compactMobile={isEmerald}
+                        onOpen={openListing}
+                        onToggleSave={toggleSave}
+                      />
+                    ))}
+                  </div>
+                  {filteredListings.length > visibleLimit && (
+                    <div className="pt-2 text-center">
+                      <button type="button" onClick={() => setVisibleLimit((prev) => prev + 6)} className="px-6 py-2.5 rounded-lg border border-mk-border-strong bg-white text-sm font-medium text-mk-text hover:border-mk-primary cursor-pointer">
+                        {t.loadMore}
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
+            </section>
+          </div>
+        )}
+
+        {view === 'detail' && selectedListing && (
+          <ListingDetail
+            listing={selectedListing}
+            locations={snapshot.locations}
+            related={snapshot.listings.filter((l) => l.id !== selectedListing.id && l.listingType === selectedListing.listingType).slice(0, 3)}
+            reviews={snapshot.reviews.filter((r) => r.listingId === selectedListing.id)}
+            lang={lang}
+            t={t}
+            isSaved={savedIds.includes(selectedListing.id)}
+            savedIds={savedIds}
+            onBack={() => setView('explore')}
+            onOpenListing={openListing}
+            onEditListing={(lst) => { setEditingListing(lst); setEditingDraft(null); setView('compose'); }}
+            onDeleteListing={handleDeleteListing}
+            onRenewListing={handleRenewListing}
+            onBoostListing={handleBoostListing}
+            onToggleSave={toggleSave}
+            onSendMessage={handleSendMessage}
+            onSubmitReview={handleSubmitReview}
+            onReplyReview={handleReplyReview}
+            onApplyJob={handleApplyJob}
+            onReportListing={handleReportListing}
+          />
+        )}
+
+        {view === 'compose' && (
+          <ListingComposer
+            lang={lang}
+            t={t}
+            locations={snapshot.locations}
+            isOffline={isOffline}
+            initialDraft={editingDraft}
+            editingListing={editingListing}
+            onPublish={handlePublishListing}
+            onSaveDraft={handleSaveDraft}
+            onCancel={() => { setEditingDraft(null); setEditingListing(null); setView('explore'); }}
+          />
+        )}
+
+        {view === 'saved' && (
+          <div className="space-y-8">
+            <h1 className="text-2xl font-bold text-mk-text">{t.navSaved}</h1>
+            {savedListings.length === 0 ? (
+              <div className="bg-white rounded-xl border border-mk-border p-10 text-center space-y-2">
+                <p className="text-sm font-medium text-mk-text">{ui.noSavedTitle}</p>
+                <button type="button" onClick={() => setView('explore')} className="text-sm text-mk-primary font-medium hover:underline cursor-pointer">{ui.browseMarket}</button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                {savedListings.map((item) => (
+                  <ListingCard key={item.id} listing={item} locations={snapshot.locations} lang={lang} t={t} isSaved onOpen={openListing} onToggleSave={toggleSave} />
+                ))}
+              </div>
+            )}
+
+            <section className="bg-white rounded-xl border border-mk-border p-6 space-y-3">
+              <h2 className="text-base font-semibold text-mk-text">{ui.savedSearchesTitle}</h2>
+              <div className="divide-y divide-mk-divider">
+                {snapshot.savedSearches.map((ss) => (
+                  <div key={ss.id} className="py-2.5 flex items-center justify-between text-sm">
+                    <div>
+                      <p className="font-medium text-mk-text">{ss.query}</p>
+                      <p className="text-xs text-mk-muted">{localizeListingType(ss.listingType, lang)} · {ss.verifiedOnly ? t.verifiedOnly : ui.allSellers} · {ui.alertsActive}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery(ss.query === 'All listings' || ss.query === ui.allListingsQuery ? '' : ss.query);
+                        setActiveType(ss.listingType);
+                        setLocationFilter(ss.locationId);
+                        setVerifiedOnly(ss.verifiedOnly);
+                        setView('explore');
+                      }}
+                      className="text-xs font-medium text-mk-primary hover:underline cursor-pointer"
+                    >
+                      {ui.runSearch}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </div>
+        )}
+
+        {view === 'messages' && (
+          <div className="max-w-3xl space-y-6">
+            <h1 className="text-2xl font-bold text-mk-text">{t.navMessages}</h1>
+            <div className="bg-white rounded-xl border border-mk-border divide-y divide-mk-border">
+              {snapshot.messages.length === 0 ? (
+                <p className="p-8 text-sm text-mk-muted text-center">{ui.noInquiriesYet}</p>
+              ) : (
+                snapshot.messages.map((msg) => (
+                  <div key={msg.id} className="p-5 space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-mk-muted">
+                      <span className="font-semibold text-mk-text">{msg.senderName}</span>
+                      <span className="font-latin">{msg.channel.replace('_', ' ')} · {msg.createdAt.slice(0, 16).replace('T', ' ')}</span>
+                    </div>
+                    <p className="text-xs font-medium text-mk-primary">{msg.listingTitle}</p>
+                    <p className="text-sm text-mk-body">{msg.body}</p>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+
+        {view === 'directory' && (
+          <DirectoryView
+            lang={lang}
+            initialTab={directoryTab}
+            onTabChange={setDirectoryTab}
+            listings={snapshot.listings}
+            locations={snapshot.locations}
+            branches={snapshot.branches}
+            onViewSellerListings={(sellerId, sellerName) => {
+              resetFilters();
+              setSellerFilter({ id: sellerId, name: sellerName });
+              setVisibleLimit(12);
+              setView('explore');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onOpenBusinessSignup={() => {
+              setActiveRole('merchant');
+              setView('plans');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        )}
+
+        {view === 'plans' && (
+          <PlansBilling lang={lang} paymentProofs={snapshot.paymentProofs} onSubmitProof={handleSubmitProof} />
+        )}
+
+        {view === 'dashboard' && (
+          <DashboardHub
+            lang={lang}
+            syncNowLabel={t.syncNow}
+            snapshot={snapshot}
+            currentUser={currentUser}
+            offlineDrafts={offlineDrafts}
+            isOffline={isOffline}
+            activeRole={activeRole}
+            onChangeRole={setActiveRole}
+            onOpenAuth={() => setAuthModalOpen(true)}
+            onLogout={handleLogout}
+            onOpenListing={openListing}
+            onEditListing={(lst) => { setEditingListing(lst); setEditingDraft(null); setView('compose'); }}
+            onDeleteListing={handleDeleteListing}
+            onRenewListing={handleRenewListing}
+            onBoostListing={handleBoostListing}
+            onUpdateListingStatus={handleUpdateListingStatus}
+            onSyncDrafts={handleSyncDrafts}
+            onEditDraft={(d) => { setEditingDraft(d); setEditingListing(null); setView('compose'); }}
+            onDeleteDraft={handleDeleteDraft}
+            onReviewProof={handleReviewProof}
+            onReviewVerification={handleReviewVerification}
+            onReviewReport={handleReviewReport}
+            onReplyTicket={handleReplyTicket}
+            onAddLocation={handleAddLocation}
+            onAddBranch={handleAddBranch}
+            onAddSku={handleAddSku}
+            onAdjustStock={handleAdjustStock}
+            onUpdateJobApp={handleUpdateJobApp}
+            onMarkNotificationsRead={handleMarkNotificationsRead}
+            onUpdateNotifPrefs={handleUpdateNotifPrefs}
+            onSubmitTicket={handleSubmitTicket}
+            onRequestOtp={handleRequestOtp}
+            onVerifyOtp={handleVerifyOtp}
+          />
+        )}
+      </main>
+
+      <footer className="hidden md:block border-t border-mk-border bg-white">
+        <div className="max-w-7xl mx-auto px-6 py-6 flex flex-wrap items-center justify-between gap-4 text-xs text-mk-muted">
+          <p>{t.footerDisclaimer}</p>
+          <div className="flex items-center gap-5">
+            <button type="button" onClick={() => setInfoModal('docs')} className="hover:text-mk-primary cursor-pointer">{t.architectureDocs}</button>
+            <button type="button" onClick={() => setInfoModal('policies')} className="hover:text-mk-primary cursor-pointer">{t.policies}</button>
+            <button type="button" onClick={() => setView('dashboard')} className="hover:text-mk-primary cursor-pointer">{t.support}</button>
+          </div>
+        </div>
+      </footer>
+
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-[60px] bg-white/95 backdrop-blur-md border-t border-mk-border grid grid-cols-5 items-center" aria-label="Mobile navigation">
+        <button type="button" onClick={() => setView('explore')} className={`flex flex-col items-center justify-center h-full text-[10px] font-medium cursor-pointer ${view === 'explore' || view === 'detail' ? 'text-mk-primary' : 'text-mk-muted'}`}>
+          <Home className="h-5 w-5" strokeWidth={1.8} />
+          <span className="mt-0.5 truncate">{t.navExplore}</span>
+        </button>
+        <button type="button" onClick={() => setView('saved')} className={`flex flex-col items-center justify-center h-full text-[10px] font-medium cursor-pointer ${view === 'saved' ? 'text-mk-primary' : 'text-mk-muted'}`}>
+          <Heart className="h-5 w-5" strokeWidth={1.8} />
+          <span className="mt-0.5 truncate">{t.navSaved}</span>
+        </button>
+        <div className="flex items-center justify-center">
+          <button type="button" onClick={() => { setEditingDraft(null); setEditingListing(null); setView('compose'); }} aria-label={t.postListing} className="h-11 w-11 -mt-3 rounded-full bg-mk-accent text-mk-text flex items-center justify-center shadow-sm hover:bg-mk-accent-hover cursor-pointer">
+            <Plus className="h-6 w-6" strokeWidth={2.2} />
+          </button>
+        </div>
+        <button type="button" onClick={() => setView('messages')} className={`flex flex-col items-center justify-center h-full text-[10px] font-medium cursor-pointer ${view === 'messages' ? 'text-mk-primary' : 'text-mk-muted'}`}>
+          <MessageSquare className="h-5 w-5" strokeWidth={1.8} />
+          <span className="mt-0.5 truncate">{t.navMessages}</span>
+        </button>
+        <button type="button" onClick={() => setView('dashboard')} className={`flex flex-col items-center justify-center h-full text-[10px] font-medium cursor-pointer ${view === 'dashboard' || view === 'plans' ? 'text-mk-primary' : 'text-mk-muted'}`}>
+          <LayoutDashboard className="h-5 w-5" strokeWidth={1.8} />
+          <span className="mt-0.5 truncate">{t.navDashboard}</span>
+        </button>
+      </nav>
+
+      {toast && (
+        <div role="status" className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 rounded-lg bg-mk-text text-white px-4 py-2 text-xs font-medium shadow-md whitespace-nowrap">
+          {toast}
+        </div>
+      )}
+
+      <InfoModal lang={lang} mode={infoModal} onClose={() => setInfoModal(null)} />
+      <AuthModal
+        lang={lang}
+        open={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        onAuthenticated={(user) => {
+          setCurrentUser(user);
+          showToast(`${ui.welcomePrefix} ${user.name}`);
+        }}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,265 @@
+import { useState } from 'react';
+import { Check, FileUp, ShieldCheck } from 'lucide-react';
+import type { LanguageCode, PaymentMethod, PaymentProofItem, PlanOption } from '../types';
+import { PLATFORM_PLANS } from '../data/seed';
+import { UI_STRINGS, localizePlanName, localizeStatus } from '../i18n/uiStrings';
+import { BUSINESS_STRINGS } from '../i18n/businessStrings';
+import { formatEtb } from '../utils/format';
+import { sha256Hex } from '../utils/indexedDb';
+
+interface PlansBillingProps {
+  lang: LanguageCode;
+  paymentProofs: PaymentProofItem[];
+  onSubmitProof: (payload: {
+    planName: string;
+    amountEtb: number;
+    paymentMethod: PaymentMethod;
+    transactionReference: string;
+    receiptHashSha256: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
+}
+
+export function PlansBilling({ lang, paymentProofs, onSubmitProof }: PlansBillingProps) {
+  const ui = UI_STRINGS[lang];
+  const bs = BUSINESS_STRINGS[lang];
+  const [selectedPlan, setSelectedPlan] = useState<PlanOption>(PLATFORM_PLANS[1]);
+  const [method, setMethod] = useState<PaymentMethod>('telebirr');
+  const [reference, setReference] = useState('');
+  const [receiptHash, setReceiptHash] = useState('');
+  const [fileName, setFileName] = useState('');
+  const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  function getPlanMeta(plan: PlanOption) {
+    if (plan.id === 'plan-starter') {
+      return { name: ui.planStarterName, limit: ui.planStarterLimit, features: ui.planStarterFeatures };
+    }
+    if (plan.id === 'plan-pro') {
+      return { name: ui.planProName, limit: ui.planProLimit, features: ui.planProFeatures };
+    }
+    if (plan.id === 'plan-merchant') {
+      return { name: bs.planMerchantName, limit: bs.planMerchantLimit, features: bs.planMerchantFeatures };
+    }
+    return { name: bs.planEnterpriseName, limit: bs.planEnterpriseLimit, features: bs.planEnterpriseFeatures };
+  }
+
+  async function handleReceiptFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setFileName(file.name);
+    const buffer = await file.arrayBuffer();
+    const hash = await sha256Hex(buffer);
+    setReceiptHash(hash);
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (reference.trim().length < 4) {
+      setFeedback({ ok: false, text: ui.proofRefError });
+      return;
+    }
+    setSubmitting(true);
+    const finalHash = receiptHash || (await sha256Hex(`${method}:${reference.trim().toUpperCase()}`));
+    const res = await onSubmitProof({
+      planName: selectedPlan.nameEn,
+      amountEtb: selectedPlan.priceEtb || 950,
+      paymentMethod: method,
+      transactionReference: reference.trim().toUpperCase(),
+      receiptHashSha256: finalHash,
+    });
+    setSubmitting(false);
+    if (res.ok) {
+      setFeedback({ ok: true, text: ui.proofSubmittedMsg });
+      setReference('');
+      setReceiptHash('');
+      setFileName('');
+    } else {
+      setFeedback({ ok: false, text: res.error || ui.proofSubmitError });
+    }
+  }
+
+  const selectedMeta = getPlanMeta(selectedPlan);
+
+  return (
+    <div className="space-y-8">
+      <div className="max-w-2xl space-y-2">
+        <h1 className="text-2xl font-bold text-mk-text">{ui.plansTitle}</h1>
+        <p className="text-sm text-mk-muted leading-relaxed">{ui.plansSubtitle}</p>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch">
+        {PLATFORM_PLANS.map((plan) => {
+          const isSelected = selectedPlan.id === plan.id;
+          const meta = getPlanMeta(plan);
+          return (
+            <div
+              key={plan.id}
+              className={`flex flex-col bg-white rounded-xl border p-5 ${
+                plan.highlighted ? 'border-mk-primary ring-1 ring-mk-primary/20' : 'border-mk-border'
+              }`}
+            >
+              <div className="space-y-1">
+                <p className="text-xs font-semibold text-mk-primary">
+                  {plan.highlighted ? ui.mostPopular : meta.limit}
+                </p>
+                <h2 className="text-lg font-bold text-mk-text">{meta.name}</h2>
+                <p className="text-2xl font-bold text-mk-text font-latin tabular-nums pt-1">
+                  {plan.priceEtb === 0 ? ui.freeLabel : formatEtb(plan.priceEtb, lang)}
+                  {plan.priceEtb > 0 && <span className="text-xs font-normal text-mk-muted"> {ui.perMonth}</span>}
+                </p>
+                {plan.boostCredits > 0 && (
+                  <p className="text-[11px] font-medium text-mk-secondary font-latin tabular-nums">
+                    {plan.boostCredits} {bs.boostCreditsSuffix}
+                  </p>
+                )}
+              </div>
+
+              <ul className="mt-5 space-y-2.5 text-sm text-mk-body flex-1">
+                {meta.features.map((feat) => (
+                  <li key={feat} className="flex items-start gap-2">
+                    <Check className="h-4 w-4 text-mk-primary shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>{feat}</span>
+                  </li>
+                ))}
+              </ul>
+
+              <button
+                type="button"
+                onClick={() => setSelectedPlan(plan)}
+                disabled={plan.priceEtb === 0}
+                className={`mt-6 w-full min-h-[42px] rounded-lg text-sm font-semibold transition-colors cursor-pointer disabled:cursor-default ${
+                  plan.priceEtb === 0
+                    ? 'border border-mk-border text-mk-muted bg-mk-bg'
+                    : isSelected
+                      ? 'bg-mk-primary text-white hover:bg-mk-primary-hover'
+                      : 'bg-mk-accent text-mk-text hover:bg-mk-accent-hover'
+                }`}
+              >
+                {plan.priceEtb === 0 ? ui.includedByDefault : isSelected ? ui.selectedBelow : ui.selectPlan}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <form
+          onSubmit={handleSubmit}
+          className="lg:col-span-7 bg-white rounded-xl border border-mk-border p-6 space-y-4"
+        >
+          <div className="space-y-1">
+            <h2 className="text-lg font-semibold text-mk-text">{ui.manualProofTitle}</h2>
+            <p className="text-xs text-mk-muted">{ui.manualProofNote}</p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label htmlFor="pay-plan" className="block text-xs font-medium text-mk-muted mb-1">{ui.selectedPlanLabel}</label>
+              <input
+                id="pay-plan"
+                type="text"
+                readOnly
+                value={`${selectedMeta.name} (${formatEtb(selectedPlan.priceEtb || 950, lang)})`}
+                className="w-full rounded-lg border border-mk-border bg-mk-bg px-3 py-2 text-sm text-mk-text font-latin tabular-nums"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="pay-method" className="block text-xs font-medium text-mk-muted mb-1">{ui.paymentMethodLabel}</label>
+              <select
+                id="pay-method"
+                value={method}
+                onChange={(e) => setMethod(e.target.value as PaymentMethod)}
+                className="w-full rounded-lg border border-mk-border-strong bg-white px-3 py-2 text-sm text-mk-text"
+              >
+                <option value="telebirr">{ui.methodTelebirr}</option>
+                <option value="cbe">{ui.methodCbe}</option>
+                <option value="awash">{ui.methodAwash}</option>
+                <option value="bank_transfer">{ui.methodOtherBank}</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="pay-ref" className="block text-xs font-medium text-mk-muted mb-1">
+              {ui.txRefLabel}
+            </label>
+            <input
+              id="pay-ref"
+              type="text"
+              value={reference}
+              onChange={(e) => setReference(e.target.value)}
+              placeholder={ui.txRefPlaceholder}
+              className="w-full rounded-lg border border-mk-border-strong px-3 py-2 text-sm text-mk-text font-latin uppercase placeholder:normal-case focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mk-primary"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <p className="text-xs font-medium text-mk-muted">{ui.receiptOptionalLabel}</p>
+            <label className="inline-flex items-center gap-2 rounded-lg border border-mk-border-strong px-3.5 py-2 text-xs text-mk-body hover:border-mk-primary cursor-pointer">
+              <FileUp className="h-4 w-4 text-mk-primary" aria-hidden="true" />
+              <span>{fileName || ui.attachReceiptLabel}</span>
+              <input type="file" accept="image/*" className="hidden" onChange={handleReceiptFile} />
+            </label>
+            {receiptHash && (
+              <p className="text-[11px] text-mk-muted font-mono break-all">
+                SHA-256: {receiptHash.slice(0, 32)}…
+              </p>
+            )}
+          </div>
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="min-h-[44px] px-6 rounded-lg bg-mk-primary text-white text-sm font-semibold hover:bg-mk-primary-hover transition-colors cursor-pointer disabled:opacity-60"
+          >
+            {submitting ? ui.submittingLabel : ui.submitProofBtn}
+          </button>
+
+          {feedback && (
+            <p
+              className={`text-xs rounded-lg px-3 py-2 ${
+                feedback.ok ? 'bg-mk-primary-soft text-mk-primary' : 'bg-mk-warn-bg text-mk-warn-text'
+              }`}
+            >
+              {feedback.text}
+            </p>
+          )}
+        </form>
+
+        <aside className="lg:col-span-5 bg-white rounded-xl border border-mk-border p-6 space-y-4">
+          <h3 className="text-sm font-semibold text-mk-text flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4 text-mk-secondary" aria-hidden="true" />
+            <span>{ui.recentProofsTitle}</span>
+          </h3>
+          <div className="divide-y divide-mk-divider">
+            {paymentProofs.slice(0, 5).map((proof) => (
+              <div key={proof.id} className="py-3 text-xs space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-mk-text font-latin">{proof.transactionReference}</span>
+                  <span
+                    className={`font-medium ${
+                      proof.status === 'approved'
+                        ? 'text-mk-secondary'
+                        : proof.status === 'rejected'
+                          ? 'text-mk-warn-text'
+                          : 'text-mk-muted'
+                    }`}
+                  >
+                    {localizeStatus(proof.status, ui)}
+                  </span>
+                </div>
+                <p className="text-mk-muted">
+                  {localizePlanName(proof.planName, ui)} · {proof.paymentMethod.toUpperCase()} · {formatEtb(proof.amountEtb, lang)}
+                </p>
+                {(proof.duplicateRefFlag || proof.duplicateHashFlag) && (
+                  <p className="text-mk-warn-text font-medium">{ui.duplicateFlaggedShort}</p>
+                )}
+              </div>
+            ))}
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}
