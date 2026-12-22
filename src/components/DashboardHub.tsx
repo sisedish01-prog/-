@@ -52,6 +52,7 @@ interface DashboardHubProps {
   onEditDraft: (draft: OfflineDraft) => void;
   onDeleteDraft: (clientUuid: string) => Promise<void>;
   onReviewProof: (id: string, status: 'approved' | 'rejected', reason: string) => Promise<void>;
+  onRefundProof?: (id: string, reason: string) => Promise<void>;
   onReviewVerification: (id: string, status: 'approved' | 'rejected', reason: string) => Promise<void>;
   onReviewReport: (id: string, status: 'dismissed' | 'actioned', note: string) => Promise<void>;
   onReplyTicket: (id: string, reply: string, status: 'answered' | 'resolved') => Promise<void>;
@@ -88,6 +89,7 @@ export function DashboardHub({
   onEditDraft,
   onDeleteDraft,
   onReviewProof,
+  onRefundProof,
   onReviewVerification,
   onReviewReport,
   onReplyTicket,
@@ -131,7 +133,9 @@ export function DashboardHub({
   const [otpStatus, setOtpStatus] = useState('');
 
   const isEnterprise = activeRole === 'enterprise' || activeRole === 'merchant';
-  const isAdmin = activeRole === 'admin';
+  const isAdmin = activeRole === 'admin' || activeRole === 'super_admin' || activeRole === 'moderator';
+  const hasRealStaffAccess =
+    currentUser?.role === 'super_admin' || currentUser?.role === 'admin' || currentUser?.role === 'moderator';
 
   const totalViews = snapshot.listings.reduce((s, l) => s + l.views, 0);
   const totalLeads = snapshot.listings.reduce((s, l) => s + l.leadsCount, 0);
@@ -377,6 +381,19 @@ export function DashboardHub({
               </div>
             </div>
 
+            {!hasRealStaffAccess && (
+              <div className="rounded-lg bg-mk-warn-bg text-mk-warn-text px-4 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  {lang === 'am' || lang === 'ti'
+                    ? 'የአስተዳዳሪ እርምጃዎች (ማጽደቅ፣ Backup፣ ሪፖርት) በሰርቨር ላይ የተቆለፉ ናቸው። በአስተዳዳሪ መለያ ይግቡ።'
+                    : 'Administrator actions (payment approvals, backups, moderation) are enforced server-side. Sign in with an authorized staff account.'}
+                </span>
+                <button type="button" onClick={onOpenAuth} className="underline font-semibold cursor-pointer">
+                  {ui.signInCreateBtn}
+                </button>
+              </div>
+            )}
+
             <div className="divide-y divide-mk-border">
               {snapshot.paymentProofs.map((proof) => (
                 <div key={proof.id} className="py-4 space-y-3">
@@ -388,6 +405,17 @@ export function DashboardHub({
                       <p className="text-xs text-mk-muted font-latin">
                         {proof.paymentMethod.toUpperCase()} · <strong>{proof.transactionReference}</strong> · SHA-256: {proof.receiptHashSha256.slice(0, 14)}…
                       </p>
+                      {proof.receiptAttached && (
+                        <a
+                          href={`/api/v1/admin/payment-proofs/${encodeURIComponent(proof.id)}/screenshot`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-xs font-medium text-mk-primary hover:underline"
+                        >
+                          <Download className="h-3 w-3" aria-hidden="true" />
+                          <span>{lang === 'am' || lang === 'ti' ? 'የደረሰኝ ምስል (ለአስተዳዳሪ ብቻ)' : 'View Private Receipt Screenshot'}</span>
+                        </a>
+                      )}
                       {(proof.duplicateRefFlag || proof.duplicateHashFlag) && (
                         <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-mk-warn-text bg-mk-warn-bg px-2.5 py-1 rounded">
                           <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
@@ -412,6 +440,25 @@ export function DashboardHub({
                       </button>
                       <button type="button" onClick={() => onReviewProof(proof.id, 'rejected', adminReason[proof.id] || ui.defaultRejectReason)} className="px-3.5 py-1.5 rounded-lg border border-mk-warn-text text-mk-warn-text text-xs font-semibold cursor-pointer">
                         {ui.rejectBtn}
+                      </button>
+                    </div>
+                  )}
+
+                  {proof.status === 'approved' && onRefundProof && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="text"
+                        value={adminReason[`ref-${proof.id}`] ?? ''}
+                        onChange={(e) => setAdminReason((prev) => ({ ...prev, [`ref-${proof.id}`]: e.target.value }))}
+                        placeholder={lang === 'am' || lang === 'ti' ? 'የተመላሽ ምክንያት...' : 'Refund reason (min 4 chars)...'}
+                        className="flex-1 min-w-[200px] rounded-lg border border-mk-border-strong px-3 py-1.5 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => onRefundProof(proof.id, adminReason[`ref-${proof.id}`] || 'Refunded by administrator')}
+                        className="px-3 py-1.5 rounded-lg border border-mk-warn-text text-mk-warn-text text-xs font-semibold cursor-pointer"
+                      >
+                        {lang === 'am' || lang === 'ti' ? 'ተመላሽ አድርግ' : 'Mark Refunded'}
                       </button>
                     </div>
                   )}

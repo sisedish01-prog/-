@@ -5,20 +5,30 @@ export type ListingType = 'sales' | 'rentals' | 'services' | 'jobs' | 'logistics
 export type VerificationTier = 'none' | 'phone' | 'identity' | 'business_tin';
 
 export type UserRole =
+  | 'super_admin'
+  | 'admin'
+  | 'moderator'
   | 'buyer'
   | 'seller'
+  | 'property_owner'
   | 'service_provider'
   | 'logistics_operator'
   | 'employer'
   | 'merchant'
-  | 'enterprise'
-  | 'admin';
+  | 'enterprise';
 
 export type ListingStatus = 'active' | 'draft' | 'sold' | 'rented' | 'closed' | 'flagged' | 'expired';
 
-export type PaymentMethod = 'telebirr' | 'cbe' | 'awash' | 'bank_transfer';
+export type PaymentMethod =
+  | 'telebirr'
+  | 'cbe'
+  | 'awash'
+  | 'dashen'
+  | 'abyssinia'
+  | 'oromia'
+  | 'bank_transfer';
 
-export type PaymentProofStatus = 'pending' | 'approved' | 'rejected';
+export type PaymentProofStatus = 'pending' | 'approved' | 'rejected' | 'refunded';
 
 export interface AuthUser {
   id: string;
@@ -28,7 +38,31 @@ export interface AuthUser {
   role: UserRole;
   verificationTier: VerificationTier;
   marketingConsent: boolean;
+  emailVerified?: boolean;
+  phoneVerified?: boolean;
   createdAt: string;
+}
+
+export interface AdminUserSummary extends AuthUser {
+  failedLogins: number;
+  lockedUntil?: string;
+}
+
+export interface OrderItem {
+  id: string;
+  listingId: string;
+  listingCode: string;
+  listingTitle: string;
+  buyerId: string;
+  buyerName: string;
+  sellerId: string;
+  sellerName: string;
+  quantity: number;
+  totalEtb: number;
+  status: 'requested' | 'accepted' | 'completed' | 'cancelled';
+  note?: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface NotificationItem {
@@ -214,13 +248,16 @@ export interface PaymentProofItem {
   paymentMethod: PaymentMethod;
   transactionReference: string;
   receiptHashSha256: string;
+  receiptAttached?: boolean;
   duplicateRefFlag: boolean;
   duplicateHashFlag: boolean;
   status: PaymentProofStatus;
   reason?: string;
+  refundReason?: string;
   reviewedBy?: string;
   submittedAt: string;
   reviewedAt?: string;
+  refundedAt?: string;
 }
 
 export interface VerificationRequest {
@@ -238,10 +275,13 @@ export interface VerificationRequest {
 export interface AuditLogEntry {
   id: string;
   actor: string;
+  actorUserId?: string;
   action: string;
   entityType: string;
   entityId: string;
   detail: string;
+  ipAddress?: string;
+  result?: 'success' | 'denied' | 'failed';
   createdAt: string;
 }
 

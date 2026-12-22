@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Check, FileUp, ShieldCheck } from 'lucide-react';
 import type { LanguageCode, PaymentMethod, PaymentProofItem, PlanOption } from '../types';
 import { PLATFORM_PLANS } from '../data/seed';
-import { UI_STRINGS, localizePlanName, localizeStatus } from '../i18n/uiStrings';
+import { UI_STRINGS, localizePaymentMethod, localizePlanName, localizeStatus } from '../i18n/uiStrings';
 import { BUSINESS_STRINGS } from '../i18n/businessStrings';
 import { formatEtb } from '../utils/format';
 import { sha256Hex } from '../utils/indexedDb';
@@ -16,16 +16,29 @@ interface PlansBillingProps {
     paymentMethod: PaymentMethod;
     transactionReference: string;
     receiptHashSha256: string;
+    receiptDataUrl?: string;
   }) => Promise<{ ok: boolean; error?: string }>;
 }
+
+const ETHIOPIAN_METHODS: PaymentMethod[] = [
+  'telebirr',
+  'cbe',
+  'awash',
+  'dashen',
+  'abyssinia',
+  'oromia',
+  'bank_transfer',
+];
 
 export function PlansBilling({ lang, paymentProofs, onSubmitProof }: PlansBillingProps) {
   const ui = UI_STRINGS[lang];
   const bs = BUSINESS_STRINGS[lang];
+  const isAm = lang === 'am' || lang === 'ti';
   const [selectedPlan, setSelectedPlan] = useState<PlanOption>(PLATFORM_PLANS[1]);
   const [method, setMethod] = useState<PaymentMethod>('telebirr');
   const [reference, setReference] = useState('');
   const [receiptHash, setReceiptHash] = useState('');
+  const [receiptDataUrl, setReceiptDataUrl] = useState('');
   const [fileName, setFileName] = useState('');
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -46,10 +59,36 @@ export function PlansBilling({ lang, paymentProofs, onSubmitProof }: PlansBillin
   async function handleReceiptFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setFeedback({
+        ok: false,
+        text: isAm
+          ? 'JPEG, PNG ወይም WebP ምስል ብቻ ይፈቀዳል።'
+          : 'Only JPEG, PNG, or WebP receipt images are allowed.',
+      });
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setFeedback({
+        ok: false,
+        text: isAm
+          ? 'የደረሰኝ ምስል መጠን ከ2MB መብለጥ የለበትም።'
+          : 'Receipt image must be 2MB or smaller.',
+      });
+      return;
+    }
     setFileName(file.name);
     const buffer = await file.arrayBuffer();
     const hash = await sha256Hex(buffer);
     setReceiptHash(hash);
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setReceiptDataUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -66,12 +105,14 @@ export function PlansBilling({ lang, paymentProofs, onSubmitProof }: PlansBillin
       paymentMethod: method,
       transactionReference: reference.trim().toUpperCase(),
       receiptHashSha256: finalHash,
+      ...(receiptDataUrl ? { receiptDataUrl } : {}),
     });
     setSubmitting(false);
     if (res.ok) {
       setFeedback({ ok: true, text: ui.proofSubmittedMsg });
       setReference('');
       setReceiptHash('');
+      setReceiptDataUrl('');
       setFileName('');
     } else {
       setFeedback({ ok: false, text: res.error || ui.proofSubmitError });
@@ -150,6 +191,11 @@ export function PlansBilling({ lang, paymentProofs, onSubmitProof }: PlansBillin
           <div className="space-y-1">
             <h2 className="text-lg font-semibold text-mk-text">{ui.manualProofTitle}</h2>
             <p className="text-xs text-mk-muted">{ui.manualProofNote}</p>
+            <p className="text-[11px] text-mk-warn-text bg-mk-warn-bg rounded-lg px-3 py-1.5">
+              {isAm
+                ? 'ደረሰኝ መላክ ክፍያውን በራስ-ሰር አያጸድቅም። የአስተዳዳሪ ማረጋገጫ ሲጠናቀቅ ብቻ ፓኬጁ ይነቃል። (ቀጥታ Telebirr/CBE API ሲገናኝ ይታወቃል)'
+                : 'Uploading a screenshot never auto-activates a plan. Paid packages activate only after admin verification. Live bank APIs require official merchant credentials.'}
+            </p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -172,10 +218,11 @@ export function PlansBilling({ lang, paymentProofs, onSubmitProof }: PlansBillin
                 onChange={(e) => setMethod(e.target.value as PaymentMethod)}
                 className="w-full rounded-lg border border-mk-border-strong bg-white px-3 py-2 text-sm text-mk-text"
               >
-                <option value="telebirr">{ui.methodTelebirr}</option>
-                <option value="cbe">{ui.methodCbe}</option>
-                <option value="awash">{ui.methodAwash}</option>
-                <option value="bank_transfer">{ui.methodOtherBank}</option>
+                {ETHIOPIAN_METHODS.map((m) => (
+                  <option key={m} value={m}>
+                    {localizePaymentMethod(m, ui)}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
@@ -195,11 +242,16 @@ export function PlansBilling({ lang, paymentProofs, onSubmitProof }: PlansBillin
           </div>
 
           <div className="space-y-1.5">
-            <p className="text-xs font-medium text-mk-muted">{ui.receiptOptionalLabel}</p>
+            <p className="text-xs font-medium text-mk-muted">{ui.receiptOptionalLabel} (JPEG / PNG / WebP ≤ 2MB)</p>
             <label className="inline-flex items-center gap-2 rounded-lg border border-mk-border-strong px-3.5 py-2 text-xs text-mk-body hover:border-mk-primary cursor-pointer">
               <FileUp className="h-4 w-4 text-mk-primary" aria-hidden="true" />
               <span>{fileName || ui.attachReceiptLabel}</span>
-              <input type="file" accept="image/*" className="hidden" onChange={handleReceiptFile} />
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="hidden"
+                onChange={handleReceiptFile}
+              />
             </label>
             {receiptHash && (
               <p className="text-[11px] text-mk-muted font-mono break-all">
@@ -232,32 +284,40 @@ export function PlansBilling({ lang, paymentProofs, onSubmitProof }: PlansBillin
             <ShieldCheck className="h-4 w-4 text-mk-secondary" aria-hidden="true" />
             <span>{ui.recentProofsTitle}</span>
           </h3>
-          <div className="divide-y divide-mk-divider">
-            {paymentProofs.slice(0, 5).map((proof) => (
-              <div key={proof.id} className="py-3 text-xs space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-mk-text font-latin">{proof.transactionReference}</span>
-                  <span
-                    className={`font-medium ${
-                      proof.status === 'approved'
-                        ? 'text-mk-secondary'
-                        : proof.status === 'rejected'
-                          ? 'text-mk-warn-text'
-                          : 'text-mk-muted'
-                    }`}
-                  >
-                    {localizeStatus(proof.status, ui)}
-                  </span>
+          {paymentProofs.length === 0 ? (
+            <p className="text-xs text-mk-muted">
+              {isAm
+                ? 'የራስዎን የክፍያ ታሪክ ለማየት ይግቡ።'
+                : 'Sign in to view your submitted payment proofs and verification history.'}
+            </p>
+          ) : (
+            <div className="divide-y divide-mk-divider">
+              {paymentProofs.slice(0, 6).map((proof) => (
+                <div key={proof.id} className="py-3 text-xs space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-mk-text font-latin">{proof.transactionReference}</span>
+                    <span
+                      className={`font-medium ${
+                        proof.status === 'approved'
+                          ? 'text-mk-secondary'
+                          : proof.status === 'rejected' || proof.status === 'refunded'
+                            ? 'text-mk-warn-text'
+                            : 'text-mk-muted'
+                      }`}
+                    >
+                      {localizeStatus(proof.status, ui)}
+                    </span>
+                  </div>
+                  <p className="text-mk-muted">
+                    {localizePlanName(proof.planName, ui)} · {localizePaymentMethod(proof.paymentMethod, ui)} · {formatEtb(proof.amountEtb, lang)}
+                  </p>
+                  {(proof.duplicateRefFlag || proof.duplicateHashFlag) && (
+                    <p className="text-mk-warn-text font-medium">{ui.duplicateFlaggedShort}</p>
+                  )}
                 </div>
-                <p className="text-mk-muted">
-                  {localizePlanName(proof.planName, ui)} · {proof.paymentMethod.toUpperCase()} · {formatEtb(proof.amountEtb, lang)}
-                </p>
-                {(proof.duplicateRefFlag || proof.duplicateHashFlag) && (
-                  <p className="text-mk-warn-text font-medium">{ui.duplicateFlaggedShort}</p>
-                )}
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </aside>
       </div>
     </div>

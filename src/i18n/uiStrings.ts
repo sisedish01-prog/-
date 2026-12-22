@@ -2274,6 +2274,7 @@ export function localizeStatus(status: string, ui: UiStringPack): string {
     resolved: ui.statusResolved,
     submitted: ui.statusSubmitted,
     shortlisted: ui.statusShortlisted,
+    refunded: ui.statusRejected === 'ተቀባይነት አላገኘም' ? 'ተመላሽ ተደርጓል' : 'Refunded',
   };
   return map[status as ListingStatus | string] ?? status;
 }
@@ -2319,24 +2320,32 @@ export function localizeTier(tier: VerificationTier, ui: UiStringPack): string {
 }
 
 export function localizeRole(role: UserRole, ui: UiStringPack): string {
+  const isAm = ui.roleAdmin.includes('አስተዳዳሪ');
   const map: Record<UserRole, string> = {
+    super_admin: isAm ? 'ዋና አስተዳዳሪ (Super Admin)' : 'Super Admin',
+    admin: ui.roleAdmin,
+    moderator: isAm ? 'ሞደሬተር (Moderator)' : 'Moderator',
     buyer: ui.roleBuyer,
     seller: ui.roleSeller,
+    property_owner: isAm ? 'የንብረት ባለቤት' : 'Property Owner',
     service_provider: ui.roleServiceProvider,
     employer: ui.roleEmployer,
     logistics_operator: ui.roleLogistics,
     merchant: ui.roleMerchant,
     enterprise: ui.roleEnterprise,
-    admin: ui.roleAdmin,
   };
   return map[role] ?? role;
 }
 
 export function localizePaymentMethod(method: PaymentMethod, ui: UiStringPack): string {
+  const isAm = ui.methodTelebirr.includes('ቴሌብር');
   const map: Record<PaymentMethod, string> = {
     telebirr: ui.methodTelebirr,
     cbe: ui.methodCbe,
     awash: ui.methodAwash,
+    dashen: isAm ? 'ዳሽን ባንክ (Amole)' : 'Dashen Bank (Amole)',
+    abyssinia: isAm ? 'አቢሲኒያ ባንክ (Apollo)' : 'Bank of Abyssinia (Apollo)',
+    oromia: isAm ? 'ኦሮሚያ ባንክ' : 'Bank of Oromia',
     bank_transfer: ui.methodOtherBank,
   };
   return map[method] ?? method;

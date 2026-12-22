@@ -1,5 +1,11 @@
-const CACHE_NAME = 'maraki-gebeya-v1';
-const APP_SHELL = ['/', '/manifest.json'];
+const CACHE_NAME = 'maraki-gebeya-v2';
+const APP_SHELL = [
+  '/',
+  '/manifest.json',
+  '/pwa-192x192.png',
+  '/pwa-512x512.png',
+  '/apple-touch-icon.png',
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -19,9 +25,18 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
-  if (request.method !== 'GET' || request.url.includes('/api/')) {
+  const url = new URL(request.url);
+
+  // Never cache non-GET requests or any API endpoint (auth, admin, payments, mutations)
+  if (request.method !== 'GET' || url.pathname.startsWith('/api/')) {
     return;
   }
+
+  // Only cache same-origin static assets & navigation shell
+  if (url.origin !== self.location.origin) {
+    return;
+  }
+
   event.respondWith(
     fetch(request)
       .then((response) => {

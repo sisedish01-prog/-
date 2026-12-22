@@ -57,6 +57,7 @@ import { DashboardHub } from './components/DashboardHub';
 import { DirectoryView } from './components/DirectoryView';
 import { InfoModal } from './components/InfoModal';
 import { AuthModal } from './components/AuthModal';
+import { PWAInstallButton } from './components/PWAInstallButton';
 
 type ViewMode = 'explore' | 'detail' | 'directory' | 'saved' | 'messages' | 'dashboard' | 'plans' | 'compose';
 type ThemeCode = 'merkato' | 'emerald';
@@ -108,6 +109,7 @@ export default function App() {
 
   const [snapshot, setSnapshot] = useState<AppSnapshot>(() => createInitialSeed());
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const [csrfToken, setCsrfToken] = useState<string | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<ViewMode>('explore');
@@ -174,14 +176,39 @@ export default function App() {
     }
   }, []);
 
+  const authFetch = useCallback(
+    async (input: string, init: RequestInit = {}): Promise<Response> => {
+      const headers = new Headers(init.headers);
+      headers.set('X-Requested-With', 'fetch');
+      if (csrfToken) {
+        headers.set('X-CSRF-Token', csrfToken);
+      }
+      const res = await fetch(input, { ...init, headers });
+      if (res.status === 401) {
+        setAuthModalOpen(true);
+        showToast(lang === 'am' || lang === 'ti' ? 'እባክዎ መጀመሪያ ይግቡ።' : 'Please sign in to perform this action.');
+      } else if (res.status === 403) {
+        try {
+          const clone = await res.clone().json() as ApiEnvelope<unknown>;
+          showToast(clone.error?.message || (lang === 'am' || lang === 'ti' ? 'ይህን ለማድረግ ፈቃድ የለዎትም።' : 'Permission denied.'));
+        } catch {
+          showToast(lang === 'am' || lang === 'ti' ? 'ይህን ለማድረግ ፈቃድ የለዎትም።' : 'Permission denied.');
+        }
+      }
+      return res;
+    },
+    [csrfToken, lang, showToast]
+  );
+
   useEffect(() => {
     refreshBootstrap();
     listOfflineDrafts().then(setOfflineDrafts).catch(() => {});
     fetch('/api/v1/auth/me')
       .then((r) => r.json())
-      .then((json: ApiEnvelope<{ user: AuthUser | null }>) => {
+      .then((json: ApiEnvelope<{ user: AuthUser | null; csrfToken?: string | null }>) => {
         if (json.success && json.data?.user) {
           setCurrentUser(json.data.user);
+          setCsrfToken(json.data.csrfToken ?? null);
         }
       })
       .catch(() => {});
@@ -374,7 +401,7 @@ export default function App() {
       const url = isEditingExisting ? `/api/v1/listings/${editingListing!.id}` : '/api/v1/listings';
       const method = isEditingExisting ? 'PUT' : 'POST';
 
-      const res = await fetch(url, {
+      const res = await authFetch(url, {
         method,
         headers: {
           'Content-Type': 'application/json',
@@ -408,7 +435,7 @@ export default function App() {
   }
 
   async function handleDeleteListing(id: string) {
-    const res = await fetch(`/api/v1/listings/${id}`, { method: 'DELETE' });
+    const res = await authFetch(`/api/v1/listings/${id}`, { method: 'DELETE' });
     if (res.ok) {
       await refreshBootstrap();
       if (selectedListingId === id) {
@@ -420,7 +447,7 @@ export default function App() {
   }
 
   async function handleRenewListing(id: string) {
-    const res = await fetch(`/api/v1/listings/${id}/renew`, { method: 'POST' });
+    const res = await authFetch(`/api/v1/listings/${id}/renew`, { method: 'POST' });
     if (res.ok) {
       await refreshBootstrap();
       showToast(ui.toastRenewed);
@@ -448,7 +475,7 @@ export default function App() {
     let conflictCount = 0;
     for (const draft of offlineDrafts) {
       try {
-        const res = await fetch('/api/v1/listings', {
+        const res = await authFetch('/api/v1/listings', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'Idempotency-Key': draft.clientUuid },
           body: JSON.stringify({
@@ -528,7 +555,7 @@ export default function App() {
   }
 
   async function handleReplyReview(reviewId: string, reply: string) {
-    const res = await fetch(`/api/v1/reviews/${reviewId}/reply`, {
+    const res = await authFetch(`/api/v1/reviews/${reviewId}/reply`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ reply }),
@@ -567,9 +594,16 @@ export default function App() {
     }
   }
 
-  async function handleSubmitProof(payload: { planName: string; amountEtb: number; paymentMethod: PaymentMethod; transactionReference: string; receiptHashSha256: string }) {
+  async function handleSubmitProof(payload: {
+    planName: string;
+    amountEtb: number;
+    paymentMethod: PaymentMethod;
+    transactionReference: string;
+    receiptHashSha256: string;
+    receiptDataUrl?: string;
+  }) {
     try {
-      const res = await fetch('/api/v1/payment-proofs', {
+      const res = await authFetch('/api/v1/payment-proofs', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...payload, userName: currentUser?.name }),
@@ -584,7 +618,7 @@ export default function App() {
   }
 
   async function handleReviewProof(id: string, status: 'approved' | 'rejected', reason: string) {
-    const res = await fetch(`/api/v1/admin/payment-proofs/${id}`, {
+    const res = await authFetch(`/api/v1/admin/payment-proofs/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status, reason }),
@@ -595,8 +629,20 @@ export default function App() {
     }
   }
 
+  async function handleRefundProof(id: string, reason: string) {
+    const res = await authFetch(`/api/v1/admin/payment-proofs/${id}/refund`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason }),
+    });
+    if (res.ok) {
+      await refreshBootstrap();
+      showToast(`${ui.toastProofPrefix} ${localizeStatus('refunded', ui)}`);
+    }
+  }
+
   async function handleReviewVerification(id: string, status: 'approved' | 'rejected', reason: string) {
-    const res = await fetch(`/api/v1/admin/verifications/${id}`, {
+    const res = await authFetch(`/api/v1/admin/verifications/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status, reason }),
@@ -608,7 +654,7 @@ export default function App() {
   }
 
   async function handleReviewReport(id: string, status: 'dismissed' | 'actioned', note: string) {
-    const res = await fetch(`/api/v1/admin/reports/${id}`, {
+    const res = await authFetch(`/api/v1/admin/reports/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status, moderatorNote: note }),
@@ -620,7 +666,7 @@ export default function App() {
   }
 
   async function handleReplyTicket(id: string, reply: string, status: 'answered' | 'resolved') {
-    const res = await fetch(`/api/v1/admin/tickets/${id}`, {
+    const res = await authFetch(`/api/v1/admin/tickets/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ reply, status }),
@@ -632,7 +678,7 @@ export default function App() {
   }
 
   async function handleAddLocation(payload: { region: string; city: string; subCity: string; labelAm: string }) {
-    const res = await fetch('/api/v1/admin/locations', {
+    const res = await authFetch('/api/v1/admin/locations', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -644,7 +690,7 @@ export default function App() {
   }
 
   async function handleAddBranch(payload: { name: string; location: string; manager: string }) {
-    const res = await fetch('/api/v1/enterprise/branches', {
+    const res = await authFetch('/api/v1/enterprise/branches', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -656,7 +702,7 @@ export default function App() {
   }
 
   async function handleAddSku(payload: { sku: string; name: string; variant: string; branchId: string; quantity: number; lowStockThreshold: number; unitPriceEtb: number }) {
-    const res = await fetch('/api/v1/enterprise/inventory', {
+    const res = await authFetch('/api/v1/enterprise/inventory', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -668,7 +714,7 @@ export default function App() {
   }
 
   async function handleBoostListing(listingId: string, days: 0 | 7 | 14 | 30) {
-    const res = await fetch(`/api/v1/listings/${listingId}/boost`, {
+    const res = await authFetch(`/api/v1/listings/${listingId}/boost`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ days }),
@@ -680,7 +726,7 @@ export default function App() {
   }
 
   async function handleAdjustStock(inventoryId: string, delta: number, reason: string) {
-    const res = await fetch(`/api/v1/enterprise/inventory/${inventoryId}/adjust`, {
+    const res = await authFetch(`/api/v1/enterprise/inventory/${inventoryId}/adjust`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ delta, reason }),
@@ -692,7 +738,7 @@ export default function App() {
   }
 
   async function handleUpdateJobApp(id: string, status: 'shortlisted' | 'rejected') {
-    const res = await fetch(`/api/v1/jobs/applications/${id}`, {
+    const res = await authFetch(`/api/v1/jobs/applications/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status }),
@@ -704,12 +750,12 @@ export default function App() {
   }
 
   async function handleMarkNotificationsRead() {
-    const res = await fetch('/api/v1/notifications/read-all', { method: 'POST' });
+    const res = await authFetch('/api/v1/notifications/read-all', { method: 'POST' });
     if (res.ok) await refreshBootstrap();
   }
 
   async function handleUpdateNotifPrefs(prefs: Partial<NotificationPreferences>) {
-    const res = await fetch('/api/v1/notifications/prefs', {
+    const res = await authFetch('/api/v1/notifications/prefs', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(prefs),
@@ -721,7 +767,7 @@ export default function App() {
   }
 
   async function handleUpdateListingStatus(id: string, status: ListingItem['status']) {
-    const res = await fetch(`/api/v1/listings/${id}/status`, {
+    const res = await authFetch(`/api/v1/listings/${id}/status`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status }),
@@ -747,6 +793,8 @@ export default function App() {
   async function handleLogout() {
     await fetch('/api/v1/auth/logout', { method: 'POST' });
     setCurrentUser(null);
+    setCsrfToken(null);
+    await refreshBootstrap();
     showToast(ui.toastSignedOut);
   }
 
@@ -1521,6 +1569,7 @@ export default function App() {
             onEditDraft={(d) => { setEditingDraft(d); setEditingListing(null); setView('compose'); }}
             onDeleteDraft={handleDeleteDraft}
             onReviewProof={handleReviewProof}
+            onRefundProof={handleRefundProof}
             onReviewVerification={handleReviewVerification}
             onReviewReport={handleReviewReport}
             onReplyTicket={handleReplyTicket}
@@ -1542,6 +1591,7 @@ export default function App() {
         <div className="max-w-7xl mx-auto px-6 py-6 flex flex-wrap items-center justify-between gap-4 text-xs text-mk-muted">
           <p>{t.footerDisclaimer}</p>
           <div className="flex items-center gap-5">
+            <PWAInstallButton lang={lang} />
             <button type="button" onClick={() => setInfoModal('docs')} className="hover:text-mk-primary cursor-pointer">{t.architectureDocs}</button>
             <button type="button" onClick={() => setInfoModal('policies')} className="hover:text-mk-primary cursor-pointer">{t.policies}</button>
             <button type="button" onClick={() => setView('dashboard')} className="hover:text-mk-primary cursor-pointer">{t.support}</button>
@@ -1584,8 +1634,15 @@ export default function App() {
         lang={lang}
         open={authModalOpen}
         onClose={() => setAuthModalOpen(false)}
-        onAuthenticated={(user) => {
+        onAuthenticated={(user, token) => {
           setCurrentUser(user);
+          setCsrfToken(token);
+          if (user.role === 'super_admin' || user.role === 'admin' || user.role === 'moderator') {
+            setActiveRole('admin');
+          } else if (user.role === 'enterprise' || user.role === 'merchant') {
+            setActiveRole('enterprise');
+          }
+          refreshBootstrap();
           showToast(`${ui.welcomePrefix} ${user.name}`);
         }}
       />
