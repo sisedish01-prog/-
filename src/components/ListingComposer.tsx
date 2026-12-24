@@ -22,6 +22,9 @@ import { MARKET_CATEGORIES } from '../data/seed';
 import { formatEtb, validateComposerInput } from '../utils/format';
 import { processAndWatermarkImage } from '../utils/watermark';
 import { generateClientUuid } from '../utils/indexedDb';
+import { CUSTOM_LOCATION_ID, CUSTOM_SUBCATEGORY_ID } from '../utils/search';
+import { LocationCombobox } from './LocationCombobox';
+import { SubcategoryCombobox } from './SubcategoryCombobox';
 
 interface ListingComposerProps {
   lang: LanguageCode;
@@ -30,6 +33,7 @@ interface ListingComposerProps {
   isOffline: boolean;
   initialDraft?: OfflineDraft | null;
   editingListing?: ListingItem | null;
+  defaultListingType?: ListingType;
   onPublish: (payload: {
     clientUuid: string;
     baseListingId?: string;
@@ -37,11 +41,13 @@ interface ListingComposerProps {
     listingType: ListingType;
     categoryId: string;
     subcategoryId?: string;
+    subcategoryLabel?: string;
     title: string;
     description: string;
     priceEtb: number;
     negotiable: boolean;
     locationId: string;
+    locationLabel?: string;
     attributes: ListingAttributes;
     images: string[];
   }) => Promise<{ ok: boolean; error?: string; fields?: Record<string, string> }>;
@@ -72,6 +78,7 @@ export function ListingComposer({
   isOffline,
   initialDraft,
   editingListing,
+  defaultListingType,
   onPublish,
   onSaveDraft,
   onCancel,
@@ -81,10 +88,13 @@ export function ListingComposer({
   const [step, setStep] = useState<1 | 2 | 3>(initialDraft || editingListing ? 2 : 1);
   const [clientUuid] = useState(initialDraft?.clientUuid ?? generateClientUuid());
   const [listingType, setListingType] = useState<ListingType>(
-    editingListing?.listingType ?? initialDraft?.listingType ?? 'sales'
+    editingListing?.listingType ?? initialDraft?.listingType ?? defaultListingType ?? 'sales'
   );
   const [subcategoryId, setSubcategoryId] = useState<string>(
     editingListing?.subcategoryId ?? initialDraft?.subcategoryId ?? ''
+  );
+  const [subcategoryLabel, setSubcategoryLabel] = useState<string>(
+    editingListing?.subcategoryLabel ?? initialDraft?.subcategoryLabel ?? ''
   );
   const [title, setTitle] = useState(editingListing?.title ?? initialDraft?.title ?? '');
   const [description, setDescription] = useState(editingListing?.description ?? initialDraft?.description ?? '');
@@ -92,8 +102,15 @@ export function ListingComposer({
     editingListing?.priceEtb ? String(editingListing.priceEtb) : initialDraft?.priceEtb ? String(initialDraft.priceEtb) : ''
   );
   const [negotiable, setNegotiable] = useState(editingListing?.negotiable ?? initialDraft?.negotiable ?? true);
-  const [locationId, setLocationId] = useState(
-    editingListing?.locationId ?? initialDraft?.locationId ?? locations[0]?.id ?? 'loc-aa-bole'
+  const initialLocId = editingListing?.locationId ?? initialDraft?.locationId ?? locations[0]?.id ?? 'loc-aa-bole';
+  const initialIsCustom =
+    initialLocId === CUSTOM_LOCATION_ID ||
+    !locations.some((l) => l.id === initialLocId);
+  const [locationId, setLocationId] = useState(initialLocId);
+  const [customLocation, setCustomLocation] = useState(
+    editingListing && initialIsCustom
+      ? editingListing.locationLabel
+      : initialDraft?.locationLabel ?? ''
   );
   const [attributes, setAttributes] = useState<ListingAttributes>(
     editingListing?.attributes ?? initialDraft?.attributes ?? { condition: 'new' }
@@ -139,6 +156,9 @@ export function ListingComposer({
       { title, description, priceEtb: numericPrice, listingType, locationId },
       validationMessages
     );
+    if (locationId === CUSTOM_LOCATION_ID && customLocation.trim().length < 2) {
+      errs.locationId = ui.errLocationReq;
+    }
     if (listingType === 'books' && DIGITAL_BOOK_PATTERN.test(`${title} ${description}`)) {
       errs.description = cs.digitalNotAllowedError;
     }
@@ -157,11 +177,13 @@ export function ListingComposer({
       listingType,
       categoryId: `cat-${listingType}`,
       subcategoryId: subcategoryId || undefined,
+      subcategoryLabel: subcategoryId === CUSTOM_SUBCATEGORY_ID ? subcategoryLabel.trim() : undefined,
       title: title.trim() || ui.untitledDraft,
       description: description.trim(),
       priceEtb: Number.isFinite(numericPrice) ? numericPrice : 0,
       negotiable,
       locationId,
+      locationLabel: locationId === CUSTOM_LOCATION_ID ? customLocation.trim() : undefined,
       attributes,
       images,
       updatedAt: new Date().toISOString(),
@@ -175,6 +197,9 @@ export function ListingComposer({
       { title, description, priceEtb: numericPrice, listingType, locationId },
       validationMessages
     );
+    if (locationId === CUSTOM_LOCATION_ID && customLocation.trim().length < 2) {
+      errs.locationId = ui.errLocationReq;
+    }
     if (listingType === 'books' && DIGITAL_BOOK_PATTERN.test(`${title} ${description}`)) {
       errs.description = cs.digitalNotAllowedError;
     }
@@ -198,11 +223,13 @@ export function ListingComposer({
       listingType,
       categoryId: `cat-${listingType}`,
       subcategoryId: subcategoryId || undefined,
+      subcategoryLabel: subcategoryId === CUSTOM_SUBCATEGORY_ID ? subcategoryLabel.trim() : undefined,
       title: title.trim(),
       description: description.trim(),
       priceEtb: numericPrice,
       negotiable,
       locationId,
+      locationLabel: locationId === CUSTOM_LOCATION_ID ? customLocation.trim() : undefined,
       attributes,
       images,
     });
@@ -293,6 +320,7 @@ export function ListingComposer({
                     onClick={() => {
                       setListingType(type.id);
                       setSubcategoryId('');
+                      setSubcategoryLabel('');
                       setAttributes(
                         type.id === 'sales'
                           ? { condition: 'new' }
@@ -375,39 +403,49 @@ export function ListingComposer({
                   <label htmlFor="composer-location" className="block text-sm font-medium text-mk-text mb-1">
                     {ui.locationLabel}
                   </label>
-                  <select
+                  <LocationCombobox
                     id="composer-location"
-                    value={locationId}
-                    onChange={(e) => setLocationId(e.target.value)}
-                    className="w-full rounded-lg border border-mk-border-strong bg-white px-3.5 py-2.5 text-sm text-mk-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mk-primary"
-                  >
-                    {locations.map((loc) => (
-                      <option key={loc.id} value={loc.id}>
-                        {lang === 'am' || lang === 'ti' ? loc.labelAm : loc.labelEn}
-                      </option>
-                    ))}
-                  </select>
+                    lang={lang}
+                    locations={locations}
+                    valueId={locationId}
+                    customLabel={customLocation}
+                    mode="select"
+                    showHelper
+                    inputClassName="rounded-lg border border-mk-border-strong bg-white py-2.5 text-sm text-mk-text placeholder:text-mk-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mk-primary"
+                    onChange={({ locationId: nextId, customLabel: nextCustom }) => {
+                      setLocationId(nextId);
+                      setCustomLocation(nextCustom);
+                      if (fieldErrors.locationId && nextId) {
+                        setFieldErrors((prev) => {
+                          const copy = { ...prev };
+                          delete copy.locationId;
+                          return copy;
+                        });
+                      }
+                    }}
+                  />
+                  {fieldErrors.locationId && <p className="mt-1 text-xs text-mk-warn-text">{fieldErrors.locationId}</p>}
                 </div>
               </div>
 
-              {availableSubs.length > 0 && (
-                <div>
-                  <label htmlFor="composer-subcat" className="block text-xs font-medium text-mk-muted mb-1">{ui.subcategoryLabel}</label>
-                  <select
-                    id="composer-subcat"
-                    value={subcategoryId}
-                    onChange={(e) => setSubcategoryId(e.target.value)}
-                    className="w-full rounded-lg border border-mk-border-strong bg-white px-3.5 py-2 text-sm text-mk-text"
-                  >
-                    <option value="">{ui.generalOption}</option>
-                    {availableSubs.map((sub) => (
-                      <option key={sub.id} value={sub.id}>
-                        {listingType === 'books' ? localizeBookSubcategory(sub, lang) : localizeSubcategoryLabel(sub, lang)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
+              <div>
+                <label htmlFor="composer-subcat" className="block text-sm font-medium text-mk-text mb-1">
+                  {ui.subcategoryLabel}
+                </label>
+                <SubcategoryCombobox
+                  id="composer-subcat"
+                  lang={lang}
+                  listingType={listingType}
+                  subcategories={availableSubs}
+                  valueId={subcategoryId}
+                  customLabel={subcategoryLabel}
+                  generalLabel={ui.generalOption}
+                  onChange={({ subcategoryId: nextId, customLabel: nextCustom }) => {
+                    setSubcategoryId(nextId);
+                    setSubcategoryLabel(nextCustom);
+                  }}
+                />
+              </div>
 
               <label className="inline-flex items-center gap-2 text-sm text-mk-body cursor-pointer">
                 <input
@@ -836,7 +874,18 @@ export function ListingComposer({
                 />
               )}
               <p className="text-xs text-mk-muted">
-                {localizeListingType(listingType, lang)} · {localizeLocation(locations, locationId, '', lang)}
+                {localizeListingType(listingType, lang)}
+                {subcategoryLabel
+                  ? ` · ${subcategoryLabel}`
+                  : subcategoryId
+                    ? (() => {
+                        const s = availableSubs.find((x) => x.id === subcategoryId);
+                        if (!s) return '';
+                        return ` · ${listingType === 'books' ? localizeBookSubcategory(s, lang) : localizeSubcategoryLabel(s, lang)}`;
+                      })()
+                    : ''}
+                {' · '}
+                {localizeLocation(locations, locationId, customLocation, lang)}
               </p>
               <h2 className="text-lg font-bold text-mk-text">{title}</h2>
               <p className="text-xl font-bold text-mk-primary font-latin tabular-nums">

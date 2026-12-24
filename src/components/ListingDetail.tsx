@@ -244,6 +244,7 @@ export function ListingDetail({
               listingCode={listing.listingCode}
               listingType={listing.listingType}
               subcategoryId={listing.subcategoryId}
+              subcategoryLabel={listing.subcategoryLabel}
               lang={lang}
               aspectClass="aspect-[4/3]"
             />
@@ -252,7 +253,7 @@ export function ListingDetail({
           <section className="bg-white rounded-xl border border-mk-border p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-mk-muted">
               <span>
-                {listing.listingCode} · {displayLocation} · {listing.views} {ui.viewsLabel} · {listing.leadsCount} {ui.inquiriesLabel}
+                {listing.listingCode} · {displayLocation}{listing.subcategoryLabel ? ` · ${listing.subcategoryLabel}` : ''} · {listing.views} {ui.viewsLabel} · {listing.leadsCount} {ui.inquiriesLabel}
               </span>
               <span>{ui.expiresLabel} {listing.expiresAt}</span>
             </div>

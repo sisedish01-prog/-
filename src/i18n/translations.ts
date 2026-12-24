@@ -88,7 +88,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationPack> = {
     navMessages: 'መልዕክቶች',
     navDashboard: 'ዳሽቦርድ',
     navPlans: 'እቅዶች',
-    postListing: 'ማስታወቂያ ይልጠፉ',
+    postListing: 'እዚ ይሽጡ',
     searchPlaceholder: 'ስልክ፣ መኪና፣ ቤት፣ ስራ ወይም አገልግሎት ይፈልጉ...',
     allCategories: 'ሁሉም',
     sales: 'ሽያጭ',

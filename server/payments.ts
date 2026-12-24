@@ -74,22 +74,16 @@ export function isValidPaymentMethod(value: string): value is PaymentMethod {
   return (VALID_PAYMENT_METHODS as readonly string[]).includes(value);
 }
 
+export const PAYMENT_MODE = 'manual_only' as const;
+
 export interface GatewayStatus {
   provider: string;
-  mode: 'manual_verified' | 'live_api_configured';
+  mode: 'manual_only' | 'sandbox' | 'configured';
   status: 'active_manual_queue' | 'configuration_required' | 'configured';
   note: string;
 }
 
 export function getPaymentGatewayStatuses(): GatewayStatus[] {
-  const telebirrConfigured = Boolean(
-    process.env.TELEBIRR_APP_ID?.trim() &&
-      process.env.TELEBIRR_APP_KEY?.trim() &&
-      process.env.TELEBIRR_SHORT_CODE?.trim()
-  );
-  const cbeConfigured = Boolean(
-    process.env.CBE_MERCHANT_ID?.trim() && process.env.CBE_API_KEY?.trim()
-  );
   const smtpConfigured = Boolean(process.env.SMTP_HOST?.trim() && process.env.SMTP_USER?.trim());
   const smsConfigured = Boolean(
     process.env.ETHIO_SMS_ENDPOINT?.trim() && process.env.ETHIO_SMS_API_KEY?.trim()
@@ -98,35 +92,19 @@ export function getPaymentGatewayStatuses(): GatewayStatus[] {
   return [
     {
       provider: 'manual_bank_verification',
-      mode: 'manual_verified',
+      mode: 'manual_only',
       status: 'active_manual_queue',
-      note: 'Manual reference + private screenshot upload reviewed by authorized admins. Never auto-approved.',
-    },
-    {
-      provider: 'telebirr_api',
-      mode: telebirrConfigured ? 'live_api_configured' : 'manual_verified',
-      status: telebirrConfigured ? 'configured' : 'configuration_required',
-      note: telebirrConfigured
-        ? 'Environment credentials detected (adapter hook ready).'
-        : 'Requires TELEBIRR_APP_ID, TELEBIRR_APP_KEY, and TELEBIRR_SHORT_CODE.',
-    },
-    {
-      provider: 'cbe_birr_api',
-      mode: cbeConfigured ? 'live_api_configured' : 'manual_verified',
-      status: cbeConfigured ? 'configured' : 'configuration_required',
-      note: cbeConfigured
-        ? 'Environment credentials detected (adapter hook ready).'
-        : 'Requires CBE_MERCHANT_ID and CBE_API_KEY.',
+      note: '100% manual payment verification only (reference + private receipt screenshot reviewed by admin). Automated payment APIs are disabled.',
     },
     {
       provider: 'sms_otp_gateway',
-      mode: smsConfigured ? 'live_api_configured' : 'manual_verified',
+      mode: smsConfigured ? 'configured' : 'sandbox',
       status: smsConfigured ? 'configured' : 'configuration_required',
       note: smsConfigured ? 'SMS gateway credentials detected.' : 'Using sandbox LogSmsDriver until ETHIO_SMS_* is set.',
     },
     {
       provider: 'smtp_email',
-      mode: smtpConfigured ? 'live_api_configured' : 'manual_verified',
+      mode: smtpConfigured ? 'configured' : 'sandbox',
       status: smtpConfigured ? 'configured' : 'configuration_required',
       note: smtpConfigured ? 'SMTP credentials detected.' : 'Using sandbox LogEmailDriver until SMTP_* is set.',
     },

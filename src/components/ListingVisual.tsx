@@ -36,6 +36,7 @@ interface ListingVisualProps {
   listingCode: string;
   listingType: ListingType;
   subcategoryId?: string;
+  subcategoryLabel?: string;
   lang?: LanguageCode;
   aspectClass?: string;
   showWatermark?: boolean;
@@ -101,6 +102,7 @@ export function ListingVisual({
   listingCode,
   listingType,
   subcategoryId,
+  subcategoryLabel,
   lang = 'am',
   aspectClass = 'aspect-[4/3]',
   showWatermark = true,
@@ -116,9 +118,11 @@ export function ListingVisual({
       ? SERVICE_STRINGS[lang].subcategories[subcategoryId]
       : listingType === 'books' && subcategoryId && cs.bookSubcategories[subcategoryId]
         ? cs.bookSubcategories[subcategoryId]
-        : meta.key === 'books'
-          ? cs.visBooks
-          : ui[meta.key];
+        : subcategoryLabel?.trim()
+          ? subcategoryLabel.trim()
+          : meta.key === 'books'
+            ? cs.visBooks
+            : ui[meta.key];
 
   if (!src || failed) {
     return (

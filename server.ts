@@ -17,8 +17,13 @@ import type {
   NotificationItem,
   OrderItem,
   PaymentProofItem,
+  PlanOption,
+  PlatformSettings,
   ReportItem,
   ReviewItem,
+  SocialChannelConfig,
+  SocialPlatform,
+  SocialPostQueueItem,
   SupportTicket,
   UserRole,
 } from './src/types.ts';
@@ -40,6 +45,7 @@ import {
   MAX_FAILED_LOGINS,
   SlidingWindowRateLimiter,
   buildSessionCookieHeaders,
+  canAccessDashboard,
   clearSessionCookieHeaders,
   extractClientIp,
   hashPassword,
@@ -59,6 +65,7 @@ import {
 } from './server/security.ts';
 import {
   ETHIOPIAN_PAYMENT_METHODS,
+  PAYMENT_MODE,
   getPaymentGatewayStatuses,
   isValidPaymentMethod,
 } from './server/payments.ts';
@@ -146,6 +153,15 @@ function loadState(): AppSnapshot {
       notifications: Array.isArray(parsed.notifications) ? parsed.notifications : seed.notifications,
       jobApplications: Array.isArray(parsed.jobApplications) ? parsed.jobApplications : seed.jobApplications,
       notificationPrefs: parsed.notificationPrefs ?? seed.notificationPrefs,
+      plans: Array.isArray(parsed.plans) && parsed.plans.length > 0 ? parsed.plans : seed.plans,
+      platformSettings: parsed.platformSettings?.socialChannels
+        ? {
+            plansEnabled: typeof parsed.platformSettings.plansEnabled === 'boolean' ? parsed.platformSettings.plansEnabled : seed.platformSettings.plansEnabled,
+            socialAutoQueue: typeof parsed.platformSettings.socialAutoQueue === 'boolean' ? parsed.platformSettings.socialAutoQueue : seed.platformSettings.socialAutoQueue,
+            socialChannels: parsed.platformSettings.socialChannels,
+          }
+        : seed.platformSettings,
+      socialQueue: Array.isArray(parsed.socialQueue) ? parsed.socialQueue : seed.socialQueue,
     };
     if (newSeedListings.length > 0) saveJsonFile(DB_FILE, merged);
     return merged;
@@ -273,20 +289,63 @@ function appendAudit(
   return entry;
 }
 
+const sseClients = new Set<express.Response>();
+
+function broadcastSseEvent(event: string, data: unknown): void {
+  const frame = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  for (const client of sseClients) {
+    try {
+      client.write(frame);
+    } catch {
+      sseClients.delete(client);
+    }
+  }
+}
+
+function buildPublicListingAlerts(limit = 20): NotificationItem[] {
+  const livePublic = db.notifications.filter((n) => n.isPublic && n.listingId);
+  const seenListingIds = new Set(livePublic.map((n) => n.listingId!));
+  const recentSeeded: NotificationItem[] = [...db.listings]
+    .filter((l) => l.status === 'active' && !seenListingIds.has(l.id))
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .slice(0, limit)
+    .map((l) => ({
+      id: `pub-lst-${l.id}`,
+      title: l.titleAm || l.title,
+      body: `${l.locationLabel} · ${new Intl.NumberFormat('en-US').format(l.priceEtb)} ETB`,
+      channel: 'in_app',
+      read: false,
+      isPublic: true,
+      listingId: l.id,
+      listingCode: l.listingCode,
+      listingType: l.listingType,
+      priceEtb: l.priceEtb,
+      locationLabel: l.locationLabel,
+      createdAt: l.createdAt,
+    }));
+  return [...livePublic, ...recentSeeded]
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .slice(0, limit);
+}
+
 function pushNotification(
   title: string,
   body: string,
-  channel: NotificationItem['channel'] = 'in_app'
-): void {
-  db.notifications.unshift({
+  channel: NotificationItem['channel'] = 'in_app',
+  meta?: Partial<Pick<NotificationItem, 'isPublic' | 'listingId' | 'listingCode' | 'listingType' | 'priceEtb' | 'locationLabel'>>
+): NotificationItem {
+  const item: NotificationItem = {
     id: `ntf-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
     title,
     body,
     channel,
     read: false,
+    ...meta,
     createdAt: new Date().toISOString(),
-  });
+  };
+  db.notifications.unshift(item);
   if (db.notifications.length > 100) db.notifications.length = 100;
+  return item;
 }
 
 function getSession(req: express.Request): { sid: string; user: StoredUser; csrfToken: string } | null {
@@ -380,6 +439,8 @@ const requireEnterpriseOrAdmin = requireRoles(
 
 function sanitizedSnapshotForCaller(caller: StoredUser | null): AppSnapshot {
   const isStaff = caller ? isStaffRole(caller.role) : false;
+  const isEnt = caller ? isEnterpriseRole(caller.role) : false;
+  const canDash = caller ? canAccessDashboard(caller.role) : false;
   const publicProofs: PaymentProofItem[] = isStaff
     ? db.paymentProofs.map((p) => ({
         ...p,
@@ -391,6 +452,11 @@ function sanitizedSnapshotForCaller(caller: StoredUser | null): AppSnapshot {
           .map((p) => ({ ...p, receiptAttached: Boolean(privateMeta.receiptFiles[p.id]) }))
       : [];
 
+  const ownJobIds =
+    caller && !isStaff
+      ? new Set(db.listings.filter((l) => l.userId === caller.id && l.listingType === 'jobs').map((l) => l.id))
+      : null;
+
   return {
     ...db,
     paymentProofs: publicProofs,
@@ -398,9 +464,93 @@ function sanitizedSnapshotForCaller(caller: StoredUser | null): AppSnapshot {
     auditLogs: isStaff ? db.auditLogs : [],
     reports: isStaff ? db.reports : [],
     tickets: isStaff ? db.tickets : [],
-    jobApplications: isStaff ? db.jobApplications : [],
+    inventory: isEnt ? db.inventory : [],
+    stockMovements: isEnt ? db.stockMovements : [],
+    jobApplications: isStaff
+      ? db.jobApplications
+      : ownJobIds && canDash
+        ? db.jobApplications.filter((a) => ownJobIds.has(a.listingId))
+        : [],
+    notifications: isStaff ? db.notifications : buildPublicListingAlerts(20),
     messages: caller ? db.messages : [],
+    plans: isStaff
+      ? db.plans
+      : db.platformSettings.plansEnabled
+        ? db.plans.filter((p) => p.active !== false)
+        : [],
+    platformSettings: isStaff
+      ? db.platformSettings
+      : {
+          plansEnabled: db.platformSettings.plansEnabled,
+          socialAutoQueue: false,
+          socialChannels: [],
+        },
+    socialQueue: isStaff ? db.socialQueue : [],
   };
+}
+
+const VALID_SOCIAL_PLATFORMS: SocialPlatform[] = ['telegram', 'facebook', 'instagram', 'tiktok'];
+
+function sanitizeSafeExternalUrl(raw: unknown): string {
+  const s = typeof raw === 'string' ? raw.trim() : '';
+  if (!s) return '';
+  try {
+    const parsed = new URL(s);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+  } catch {
+    // invalid url
+  }
+  return '';
+}
+
+function buildSocialCaptionFromListing(item: ListingItem): string {
+  const priceText = `${new Intl.NumberFormat('en-US').format(item.priceEtb)} ብር (ETB)`;
+  const titleLine = item.titleAm ? `${item.titleAm}\n${item.title}` : item.title;
+  const tagMap: Record<ListingItem['listingType'], string> = {
+    sales: '#ሽያጭ #SalesEthiopia',
+    rentals: '#ኪራይ #RentAddis',
+    services: '#አገልግሎት #ServicesEthiopia',
+    jobs: '#ስራ #EthiopiaJobs',
+    logistics: '#ጭነት #LogisticsEthiopia',
+    books: '#መፅሃፍት #EthiopianBooks',
+  };
+  return [
+    `🛍️ ማራኪ ገበያ — ${item.listingCode}`,
+    titleLine,
+    `💰 ዋጋ: ${priceText}${item.negotiable ? ' (ተደራዳሪ)' : ''}`,
+    `📍 ቦታ: ${item.locationLabel}`,
+    item.seller?.phone ? `📞 ስልክ: ${item.seller.phone}` : '',
+    `🔗 ዝርዝር: https://maraki-gebeya.ai.studio/?listing=${encodeURIComponent(item.listingCode)}`,
+    `#ማራኪገበያ #MarakiGebeya ${tagMap[item.listingType]}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+function enqueueSocialPostForListing(item: ListingItem): SocialPostQueueItem {
+  const now = new Date().toISOString();
+  const entry: SocialPostQueueItem = {
+    id: `soc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    listingId: item.id,
+    listingCode: item.listingCode,
+    title: item.titleAm || item.title,
+    caption: buildSocialCaptionFromListing(item),
+    imageUrl: item.images?.[0],
+    listingUrl: `https://maraki-gebeya.ai.studio/?listing=${encodeURIComponent(item.listingCode)}`,
+    platforms: {
+      telegram: 'pending',
+      facebook: 'pending',
+      instagram: 'pending',
+      tiktok: 'pending',
+    },
+    createdAt: now,
+    updatedAt: now,
+  };
+  db.socialQueue.unshift(entry);
+  if (db.socialQueue.length > 100) db.socialQueue.length = 100;
+  return entry;
 }
 
 function escapeXml(s: string): string {
@@ -485,6 +635,7 @@ async function startServer(): Promise<void> {
         uptimeSec: Math.round(process.uptime()),
         storageDriver: getStorageDriver(),
         mysql,
+        paymentMode: PAYMENT_MODE,
         paymentGateways: getPaymentGatewayStatuses(),
         adminConfigured: hasAnyAdminAccount(),
       },
@@ -835,14 +986,54 @@ async function startServer(): Promise<void> {
     sendJson(res, 200, { success: true, data: { reset: true }, error: null });
   });
 
-  // Payment Methods & Honest Gateway Status
+  // Payment Methods (100% Manual Verification Only)
   app.get('/api/v1/payments/methods', (_req, res) => {
     sendJson(res, 200, {
       success: true,
       data: {
+        paymentMode: PAYMENT_MODE,
         methods: ETHIOPIAN_PAYMENT_METHODS,
         gateways: getPaymentGatewayStatuses(),
       },
+      error: null,
+    });
+  });
+
+  // Real-time Server-Sent Events (SSE) for instant new-listing alerts to buyers & guests
+  app.get('/api/v1/events', (req, res) => {
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+
+    res.write(`event: connected\ndata: ${JSON.stringify({ ok: true })}\n\n`);
+    sseClients.add(res);
+
+    const heartbeat = setInterval(() => {
+      try {
+        res.write(': keepalive\n\n');
+      } catch {
+        clearInterval(heartbeat);
+        sseClients.delete(res);
+      }
+    }, 25_000);
+
+    req.on('close', () => {
+      clearInterval(heartbeat);
+      sseClients.delete(res);
+    });
+  });
+
+  // Public new-listing notifications (safe for guests/buyers — zero private data)
+  app.get('/api/v1/notifications/public', (req, res) => {
+    const typeFilter = sanitizeText(req.query.type || 'all', 24);
+    const all = buildPublicListingAlerts(30);
+    const filtered = typeFilter && typeFilter !== 'all' ? all.filter((n) => n.listingType === typeFilter) : all;
+    sendJson(res, 200, {
+      success: true,
+      data: filtered,
+      meta: { total: filtered.length },
       error: null,
     });
   });
@@ -865,6 +1056,7 @@ async function startServer(): Promise<void> {
     const listingType = sanitizeText(req.query.type || 'all', 24) as 'all' | ListingItem['listingType'];
     const subcategoryId = sanitizeText(req.query.subcategory || 'all', 40);
     const locationId = sanitizeText(req.query.location || 'all', 40);
+    const locationQuery = sanitizeText(req.query.locationQuery || req.query.locationText || '', 120);
     const condition = sanitizeText(req.query.condition || 'all', 24);
     const verifiedOnly = req.query.verified === 'true';
     const sellerId = sanitizeText(req.query.sellerId || '', 60) || undefined;
@@ -879,19 +1071,24 @@ async function startServer(): Promise<void> {
     const page = Math.max(1, Number(req.query.page || 1));
     const perPage = Math.min(50, Math.max(1, Number(req.query.per_page || 24)));
 
-    const filtered = filterAndSortListings(db.listings, {
-      query,
-      listingType,
-      subcategoryId,
-      locationId,
-      condition,
-      verifiedOnly,
-      shopsOnly,
-      sellerId,
-      minPrice,
-      maxPrice,
-      sortBy,
-    });
+    const filtered = filterAndSortListings(
+      db.listings,
+      {
+        query,
+        listingType,
+        subcategoryId,
+        locationId,
+        locationQuery: locationQuery || undefined,
+        condition,
+        verifiedOnly,
+        shopsOnly,
+        sellerId,
+        minPrice,
+        maxPrice,
+        sortBy,
+      },
+      db.locations
+    );
     const start = (page - 1) * perPage;
     sendJson(res, 200, {
       success: true,
@@ -944,11 +1141,17 @@ async function startServer(): Promise<void> {
     const listingType = sanitizeText(req.body?.listingType || 'sales', 24) as ListingItem['listingType'];
     const categoryId = sanitizeText(req.body?.categoryId || `cat-${listingType}`, 40);
     const subcategoryId = sanitizeText(req.body?.subcategoryId, 40) || undefined;
+    const subcategoryLabel = sanitizeText(req.body?.subcategoryLabel || req.body?.customSubcategory || '', 80) || undefined;
     const locationId = sanitizeText(req.body?.locationId, 40);
+    const customLocationLabel = sanitizeText(req.body?.locationLabel || req.body?.customLocation || '', 120);
     const priceEtb = Number(req.body?.priceEtb ?? 0);
     const negotiable = Boolean(req.body?.negotiable);
 
     const fieldErrors = validateComposerInput({ title, description, priceEtb, listingType, locationId });
+    const matchedLoc = db.locations.find((l) => l.id === locationId) ?? ETHIOPIA_LOCATIONS.find((l) => l.id === locationId);
+    if ((locationId === 'loc-custom' || !matchedLoc) && customLocationLabel.length < 2) {
+      fieldErrors.locationId = 'Select a location or enter a custom area (at least 2 characters).';
+    }
     if (
       listingType === 'books' &&
       /\b(pdf|epub|ebook|e-book|kindle|digital download|soft copy|softcopy)\b/i.test(`${title} ${description}`)
@@ -972,7 +1175,6 @@ async function startServer(): Promise<void> {
       });
     }
 
-    const loc = db.locations.find((l) => l.id === locationId) ?? ETHIOPIA_LOCATIONS.find((l) => l.id === locationId);
     const nextNum = 1043 + db.listings.length;
     const now = new Date().toISOString();
     const riskSignals = detectRiskSignals({
@@ -998,15 +1200,16 @@ async function startServer(): Promise<void> {
         reviewCount: 0,
       },
       categoryId,
-      subcategoryId,
+      subcategoryId: subcategoryId || (subcategoryLabel ? 'sub-custom' : undefined),
+      subcategoryLabel: subcategoryId === 'sub-custom' || (!subcategoryId && subcategoryLabel) ? subcategoryLabel : undefined,
       listingType,
       status: riskSignals.includes('suspicious_external_link_or_prepayment') ? 'flagged' : 'active',
       title,
       description,
       priceEtb: Number.isFinite(priceEtb) ? Math.max(0, Math.round(priceEtb)) : 0,
       negotiable,
-      locationId,
-      locationLabel: loc ? loc.labelEn : 'Addis Ababa · Bole',
+      locationId: matchedLoc ? matchedLoc.id : 'loc-custom',
+      locationLabel: matchedLoc ? matchedLoc.labelEn : customLocationLabel || 'Addis Ababa · Bole',
       images,
       featured: false,
       views: 0,
@@ -1029,7 +1232,27 @@ async function startServer(): Promise<void> {
       `Published ${newListing.listingCode}: ${newListing.title}`,
       { actorUserId: user.id, ipAddress: ip, result: 'success' }
     );
-    pushNotification(`Listing ${newListing.listingCode} live`, `${newListing.title} is now visible across Ethiopia.`);
+    const notif = pushNotification(
+      newListing.title,
+      `${newListing.locationLabel} · ${new Intl.NumberFormat('en-US').format(newListing.priceEtb)} ETB`,
+      'in_app',
+      newListing.status === 'active'
+        ? {
+            isPublic: true,
+            listingId: newListing.id,
+            listingCode: newListing.listingCode,
+            listingType: newListing.listingType,
+            priceEtb: newListing.priceEtb,
+            locationLabel: newListing.locationLabel,
+          }
+        : undefined
+    );
+    if (newListing.status === 'active') {
+      broadcastSseEvent('new_listing', notif);
+      if (db.platformSettings.socialAutoQueue) {
+        enqueueSocialPostForListing(newListing);
+      }
+    }
     if (idempotencyKey) idempotencyStore.set(idempotencyKey, newListing);
     persistState(db);
 
@@ -1080,14 +1303,36 @@ async function startServer(): Promise<void> {
 
     const priceEtb = Number(req.body?.priceEtb ?? item.priceEtb);
     const locationId = sanitizeText(req.body?.locationId || item.locationId, 40);
-    const loc = db.locations.find((l) => l.id === locationId);
+    const customLocationLabel = sanitizeText(req.body?.locationLabel || req.body?.customLocation || '', 120);
+    const loc = db.locations.find((l) => l.id === locationId) ?? ETHIOPIA_LOCATIONS.find((l) => l.id === locationId);
 
     item.title = title;
     item.description = description;
     item.priceEtb = Number.isFinite(priceEtb) ? Math.max(0, Math.round(priceEtb)) : item.priceEtb;
     item.negotiable = Boolean(req.body?.negotiable ?? item.negotiable);
-    item.locationId = locationId;
-    if (loc) item.locationLabel = loc.labelEn;
+    if (loc) {
+      item.locationId = loc.id;
+      item.locationLabel = loc.labelEn;
+    } else if (customLocationLabel.length >= 2) {
+      item.locationId = 'loc-custom';
+      item.locationLabel = customLocationLabel;
+    } else if (locationId === 'loc-custom' && item.locationId === 'loc-custom') {
+      // Preserve existing custom location label when none provided on partial update
+      item.locationId = 'loc-custom';
+    } else {
+      item.locationId = locationId;
+    }
+    if (typeof req.body?.subcategoryId === 'string' || typeof req.body?.subcategoryLabel === 'string') {
+      const nextSubId = sanitizeText(req.body?.subcategoryId || '', 40) || undefined;
+      const nextSubLabel = sanitizeText(req.body?.subcategoryLabel || req.body?.customSubcategory || '', 80) || undefined;
+      if (nextSubId === 'sub-custom' || (!nextSubId && nextSubLabel)) {
+        item.subcategoryId = 'sub-custom';
+        item.subcategoryLabel = nextSubLabel;
+      } else {
+        item.subcategoryId = nextSubId;
+        item.subcategoryLabel = undefined;
+      }
+    }
     if (typeof req.body?.attributes === 'object' && req.body.attributes) item.attributes = req.body.attributes;
     if (Array.isArray(req.body?.images)) {
       const { images } = sanitizeListingImages(req.body.images);
@@ -1763,6 +2008,252 @@ async function startServer(): Promise<void> {
     });
     persistState(db);
     sendJson(res, 201, { success: true, data: node, error: null });
+  });
+
+  // Public Plans Feed (respects admin plansEnabled toggle)
+  app.get('/api/v1/plans', (_req, res) => {
+    const enabled = Boolean(db.platformSettings.plansEnabled);
+    sendJson(res, 200, {
+      success: true,
+      data: {
+        plansEnabled: enabled,
+        plans: enabled ? db.plans.filter((p) => p.active !== false) : [],
+      },
+      error: null,
+    });
+  });
+
+  // Admin: Create Plan
+  app.post('/api/v1/admin/plans', requireAuth, requireAdmin, (req, res) => {
+    const actor = req.authUser!;
+    const nameEn = sanitizeText(req.body?.nameEn, 80);
+    const nameAm = sanitizeText(req.body?.nameAm, 80) || nameEn;
+    const priceEtb = Math.max(0, Math.round(Number(req.body?.priceEtb ?? 0)));
+    const period = sanitizeText(req.body?.period, 30) || '/month';
+    const listingLimit = sanitizeText(req.body?.listingLimit, 80) || '10 active listings';
+    const listingLimitAm = sanitizeText(req.body?.listingLimitAm, 80) || listingLimit;
+    const boostCredits = Math.max(0, Math.round(Number(req.body?.boostCredits ?? 0)));
+    const rawFeatures = Array.isArray(req.body?.features) ? req.body.features : [];
+    const features = rawFeatures
+      .map((f: unknown) => sanitizeText(f, 120))
+      .filter((f: string) => f.length > 0)
+      .slice(0, 12);
+    const rawFeaturesAm = Array.isArray(req.body?.featuresAm) ? req.body.featuresAm : [];
+    const featuresAm = rawFeaturesAm
+      .map((f: unknown) => sanitizeText(f, 120))
+      .filter((f: string) => f.length > 0)
+      .slice(0, 12);
+
+    if (!nameEn || Number.isNaN(priceEtb)) {
+      return sendJson(res, 400, { success: false, data: null, error: { code: 'VALIDATION_ERROR', message: 'Plan name and valid ETB price are required.' } });
+    }
+
+    const plan: PlanOption = {
+      id: `plan-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+      nameEn,
+      nameAm,
+      priceEtb,
+      period,
+      listingLimit,
+      listingLimitAm,
+      boostCredits,
+      features: features.length > 0 ? features : ['0% transaction commission'],
+      featuresAm: featuresAm.length > 0 ? featuresAm : features.length > 0 ? features : ['0% የሽያጭ ኮሚሽን'],
+      highlighted: Boolean(req.body?.highlighted),
+      active: req.body?.active !== false,
+    };
+    db.plans.push(plan);
+    appendAudit(actor.name, 'PLAN_CREATED', 'plan', plan.id, `${plan.nameEn} (${plan.priceEtb} ETB)`, {
+      actorUserId: actor.id,
+      ipAddress: extractClientIp(req),
+      result: 'success',
+    });
+    persistState(db);
+    sendJson(res, 201, { success: true, data: plan, error: null });
+  });
+
+  // Admin: Edit / Activate / Deactivate Plan
+  app.put('/api/v1/admin/plans/:id', requireAuth, requireAdmin, (req, res) => {
+    const actor = req.authUser!;
+    const plan = db.plans.find((p) => p.id === req.params.id);
+    if (!plan) {
+      return sendJson(res, 404, { success: false, data: null, error: { code: 'NOT_FOUND', message: 'Plan not found.' } });
+    }
+    if (req.body?.nameEn !== undefined) plan.nameEn = sanitizeText(req.body.nameEn, 80) || plan.nameEn;
+    if (req.body?.nameAm !== undefined) plan.nameAm = sanitizeText(req.body.nameAm, 80) || plan.nameAm;
+    if (req.body?.priceEtb !== undefined) {
+      const p = Number(req.body.priceEtb);
+      if (!Number.isNaN(p) && p >= 0) plan.priceEtb = Math.round(p);
+    }
+    if (req.body?.period !== undefined) plan.period = sanitizeText(req.body.period, 30) || plan.period;
+    if (req.body?.listingLimit !== undefined) plan.listingLimit = sanitizeText(req.body.listingLimit, 80) || plan.listingLimit;
+    if (req.body?.listingLimitAm !== undefined) plan.listingLimitAm = sanitizeText(req.body.listingLimitAm, 80) || plan.listingLimitAm;
+    if (req.body?.boostCredits !== undefined) {
+      const c = Number(req.body.boostCredits);
+      if (!Number.isNaN(c) && c >= 0) plan.boostCredits = Math.round(c);
+    }
+    if (Array.isArray(req.body?.features)) {
+      plan.features = req.body.features.map((f: unknown) => sanitizeText(f, 120)).filter((f: string) => f.length > 0).slice(0, 12);
+    }
+    if (Array.isArray(req.body?.featuresAm)) {
+      plan.featuresAm = req.body.featuresAm.map((f: unknown) => sanitizeText(f, 120)).filter((f: string) => f.length > 0).slice(0, 12);
+    }
+    if (typeof req.body?.highlighted === 'boolean') plan.highlighted = req.body.highlighted;
+    if (typeof req.body?.active === 'boolean') plan.active = req.body.active;
+
+    appendAudit(actor.name, 'PLAN_UPDATED', 'plan', plan.id, `${plan.nameEn} active=${plan.active !== false} price=${plan.priceEtb}`, {
+      actorUserId: actor.id,
+      ipAddress: extractClientIp(req),
+      result: 'success',
+    });
+    persistState(db);
+    sendJson(res, 200, { success: true, data: plan, error: null });
+  });
+
+  // Admin: Delete Plan
+  app.delete('/api/v1/admin/plans/:id', requireAuth, requireAdmin, (req, res) => {
+    const actor = req.authUser!;
+    const idx = db.plans.findIndex((p) => p.id === req.params.id);
+    if (idx === -1) {
+      return sendJson(res, 404, { success: false, data: null, error: { code: 'NOT_FOUND', message: 'Plan not found.' } });
+    }
+    const [removed] = db.plans.splice(idx, 1);
+    appendAudit(actor.name, 'PLAN_DELETED', 'plan', removed.id, removed.nameEn, {
+      actorUserId: actor.id,
+      ipAddress: extractClientIp(req),
+      result: 'success',
+    });
+    persistState(db);
+    sendJson(res, 200, { success: true, data: { deletedId: removed.id }, error: null });
+  });
+
+  // Admin: Platform Settings (plansEnabled toggle, socialAutoQueue, Maraki social channels)
+  app.patch('/api/v1/admin/settings', requireAuth, requireAdmin, (req, res) => {
+    const actor = req.authUser!;
+    const next: PlatformSettings = {
+      plansEnabled:
+        typeof req.body?.plansEnabled === 'boolean'
+          ? req.body.plansEnabled
+          : db.platformSettings.plansEnabled,
+      socialAutoQueue:
+        typeof req.body?.socialAutoQueue === 'boolean'
+          ? req.body.socialAutoQueue
+          : db.platformSettings.socialAutoQueue,
+      socialChannels: db.platformSettings.socialChannels.map((c) => ({ ...c })),
+    };
+
+    if (Array.isArray(req.body?.socialChannels)) {
+      const updatedMap = new Map<SocialPlatform, SocialChannelConfig>();
+      for (const c of next.socialChannels) updatedMap.set(c.platform, c);
+      for (const raw of req.body.socialChannels) {
+        const platform = raw?.platform as SocialPlatform;
+        if (!VALID_SOCIAL_PLATFORMS.includes(platform)) continue;
+        const current = updatedMap.get(platform);
+        if (!current) continue;
+        const safeUrl = raw?.channelUrl !== undefined ? sanitizeSafeExternalUrl(raw.channelUrl) : current.channelUrl;
+        updatedMap.set(platform, {
+          ...current,
+          handle: raw?.handle !== undefined ? sanitizeText(raw.handle, 80) : current.handle,
+          channelUrl: safeUrl || current.channelUrl,
+          enabled: typeof raw?.enabled === 'boolean' ? raw.enabled : current.enabled,
+        });
+      }
+      next.socialChannels = VALID_SOCIAL_PLATFORMS.map((p) => updatedMap.get(p)!).filter(Boolean);
+    }
+
+    db.platformSettings = next;
+    appendAudit(
+      actor.name,
+      'PLATFORM_SETTINGS_UPDATED',
+      'settings',
+      'platform',
+      `plansEnabled=${next.plansEnabled} socialAutoQueue=${next.socialAutoQueue}`,
+      { actorUserId: actor.id, ipAddress: extractClientIp(req), result: 'success' }
+    );
+    persistState(db);
+    sendJson(res, 200, { success: true, data: next, error: null });
+  });
+
+  // Admin: Queue a Social Media Post (No-API Publisher)
+  app.post('/api/v1/admin/social/queue', requireAuth, requireAdmin, (req, res) => {
+    const actor = req.authUser!;
+    const listingId = typeof req.body?.listingId === 'string' ? req.body.listingId : '';
+    const customTitle = sanitizeText(req.body?.title, 120);
+    const customCaption = sanitizeText(req.body?.caption, 1500);
+
+    let entry: SocialPostQueueItem;
+    if (listingId) {
+      const item = db.listings.find((l) => l.id === listingId);
+      if (!item) {
+        return sendJson(res, 404, { success: false, data: null, error: { code: 'NOT_FOUND', message: 'Listing not found.' } });
+      }
+      entry = enqueueSocialPostForListing(item);
+      if (customCaption) entry.caption = customCaption;
+      if (customTitle) entry.title = customTitle;
+    } else {
+      if (!customTitle || !customCaption) {
+        return sendJson(res, 400, { success: false, data: null, error: { code: 'VALIDATION_ERROR', message: 'Title and caption are required for a custom social post.' } });
+      }
+      const now = new Date().toISOString();
+      entry = {
+        id: `soc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        title: customTitle,
+        caption: customCaption,
+        listingUrl: 'https://maraki-gebeya.ai.studio/',
+        platforms: { telegram: 'pending', facebook: 'pending', instagram: 'pending', tiktok: 'pending' },
+        createdAt: now,
+        updatedAt: now,
+      };
+      db.socialQueue.unshift(entry);
+      if (db.socialQueue.length > 100) db.socialQueue.length = 100;
+    }
+
+    appendAudit(actor.name, 'SOCIAL_POST_QUEUED', 'social_queue', entry.id, entry.title, {
+      actorUserId: actor.id,
+      ipAddress: extractClientIp(req),
+      result: 'success',
+    });
+    persistState(db);
+    sendJson(res, 201, { success: true, data: entry, error: null });
+  });
+
+  // Admin: Mark a Social Platform Status (posted / skipped / pending)
+  app.patch('/api/v1/admin/social/queue/:id', requireAuth, requireAdmin, (req, res) => {
+    const actor = req.authUser!;
+    const entry = db.socialQueue.find((q) => q.id === req.params.id);
+    if (!entry) {
+      return sendJson(res, 404, { success: false, data: null, error: { code: 'NOT_FOUND', message: 'Queue item not found.' } });
+    }
+    const platform = req.body?.platform as SocialPlatform;
+    const status = req.body?.status;
+    if (!VALID_SOCIAL_PLATFORMS.includes(platform) || !['pending', 'posted', 'skipped'].includes(status)) {
+      return sendJson(res, 400, { success: false, data: null, error: { code: 'VALIDATION_ERROR', message: 'Valid platform and status are required.' } });
+    }
+    entry.platforms[platform] = status;
+    entry.updatedAt = new Date().toISOString();
+    appendAudit(actor.name, 'SOCIAL_STATUS_UPDATED', 'social_queue', entry.id, `${platform} -> ${status}`, {
+      actorUserId: actor.id,
+      ipAddress: extractClientIp(req),
+      result: 'success',
+    });
+    persistState(db);
+    sendJson(res, 200, { success: true, data: entry, error: null });
+  });
+
+  app.delete('/api/v1/admin/social/queue/:id', requireAuth, requireAdmin, (req, res) => {
+    const actor = req.authUser!;
+    const idx = db.socialQueue.findIndex((q) => q.id === req.params.id);
+    if (idx === -1) {
+      return sendJson(res, 404, { success: false, data: null, error: { code: 'NOT_FOUND', message: 'Queue item not found.' } });
+    }
+    const [removed] = db.socialQueue.splice(idx, 1);
+    appendAudit(actor.name, 'SOCIAL_POST_DELETED', 'social_queue', removed.id, removed.title, {
+      actorUserId: actor.id,
+      ipAddress: extractClientIp(req),
+      result: 'success',
+    });
+    persistState(db);
+    sendJson(res, 200, { success: true, data: { deletedId: removed.id }, error: null });
   });
 
   app.get('/api/v1/admin/backup', requireAuth, requireAdmin, (req, res) => {

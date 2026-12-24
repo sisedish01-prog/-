@@ -120,8 +120,11 @@ export const PLATFORM_PLANS: PlanOption[] = [
     priceEtb: 0,
     period: '/month',
     listingLimit: '5 active listings',
+    listingLimitAm: '5 ንቁ ማስታወቂያዎች',
     boostCredits: 0,
+    active: true,
     features: ['0% transaction commission', 'Direct phone & message leads', 'Offline draft sync'],
+    featuresAm: ['0% የሽያጭ ኮሚሽን', 'ቀጥተኛ ስልክ እና መልዕክት', 'ያለ ኢንተርኔት ረቂቅ ማስቀመጫ'],
   },
   {
     id: 'plan-pro',
@@ -130,9 +133,12 @@ export const PLATFORM_PLANS: PlanOption[] = [
     priceEtb: 950,
     period: '/month',
     listingLimit: '40 active listings',
+    listingLimitAm: '40 ንቁ ማስታወቂያዎች',
     boostCredits: 4,
     highlighted: true,
+    active: true,
     features: ['4 Featured Boost credits', 'Verified business badge review', 'Priority search placement', 'Lead response analytics'],
+    featuresAm: ['4 የBoost ማስተዋወቂያ ክሬዲቶች', 'የተረጋገጠ ንግድ ባጅ ግምገማ', 'በፍለጋ ውስጥ ቀዳሚ ቦታ', 'የደንበኛ መልስ ትንተና'],
   },
   {
     id: 'plan-merchant',
@@ -141,8 +147,11 @@ export const PLATFORM_PLANS: PlanOption[] = [
     priceEtb: 1950,
     period: '/month',
     listingLimit: '150 active listings',
+    listingLimitAm: '150 ንቁ ማስታወቂያዎች',
     boostCredits: 10,
+    active: true,
     features: ['10 Featured Boost credits', 'Verified storefront shop badge', 'WhatsApp & Telegram instant lead flow', 'Low-stock alerts for 1–2 shops'],
+    featuresAm: ['10 የBoost ማስተዋወቂያ ክሬዲቶች', 'የተረጋገጠ ሱቅ ባጅ', 'ቀጥተኛ የWhatsApp እና Telegram ትዕዛዝ', 'ለ1–2 ሱቆች ዝቅተኛ ክምችት ማንቂያ'],
   },
   {
     id: 'plan-enterprise',
@@ -151,10 +160,24 @@ export const PLATFORM_PLANS: PlanOption[] = [
     priceEtb: 4200,
     period: '/month',
     listingLimit: 'Unlimited listings',
+    listingLimitAm: 'ያልተገደበ ማስታወቂያዎች',
     boostCredits: 25,
+    active: true,
     features: ['25 Featured Boost credits', 'Multi-branch outlet management', 'Team roles (Owner / Manager / Staff)', 'Full SKU inventory, CSV export & API'],
+    featuresAm: ['25 የBoost ማስተዋወቂያ ክሬዲቶች', 'ብዙ ቅርንጫፎች አስተዳደር', 'የቡድን ሚናዎች (ባለቤት / ስራ አስኪያጅ / ሰራተኛ)', 'ሙሉ SKU ክምችት እና CSV መውጫ'],
   },
 ];
+
+export const DEFAULT_PLATFORM_SETTINGS: AppSnapshot['platformSettings'] = {
+  plansEnabled: true,
+  socialAutoQueue: true,
+  socialChannels: [
+    { platform: 'telegram', label: 'Telegram', handle: '@marakigebeya', channelUrl: 'https://t.me/marakigebeya', enabled: true },
+    { platform: 'facebook', label: 'Facebook', handle: 'Maraki Gebeya', channelUrl: 'https://facebook.com/marakigebeya', enabled: true },
+    { platform: 'instagram', label: 'Instagram', handle: '@marakigebeya', channelUrl: 'https://instagram.com/marakigebeya', enabled: true },
+    { platform: 'tiktok', label: 'TikTok', handle: '@marakigebeya', channelUrl: 'https://www.tiktok.com/@marakigebeya', enabled: true },
+  ],
+};
 
 export const HERO_BANNER_IMAGE = '/src/assets/images/hero_addis_marketplace_1797771892870.jpg';
 
@@ -1203,5 +1226,12 @@ export function createInitialSeed(): AppSnapshot {
       email: true,
       marketingConsent: false,
     },
+    plans: PLATFORM_PLANS.map((p) => ({ ...p, features: [...p.features], featuresAm: p.featuresAm ? [...p.featuresAm] : undefined })),
+    platformSettings: {
+      plansEnabled: DEFAULT_PLATFORM_SETTINGS.plansEnabled,
+      socialAutoQueue: DEFAULT_PLATFORM_SETTINGS.socialAutoQueue,
+      socialChannels: DEFAULT_PLATFORM_SETTINGS.socialChannels.map((c) => ({ ...c })),
+    },
+    socialQueue: [],
   };
 }

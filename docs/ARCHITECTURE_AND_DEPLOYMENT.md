@@ -29,8 +29,10 @@ Security controls enforced server-side:
 - Account lockout for 15 minutes after 5 consecutive failed sign-ins (`423 ACCOUNT_LOCKED`).
 - All `/api/v1/admin/*` endpoints (including `/backup`) require authentication, role checks, and write forensic entries to `audit_logs`.
 
-## 3. Payment Gateway Layer
-All 7 Ethiopian payment methods are active in the manual verification queue:
+## 3. Payment System (100% Manual Verification Only)
+All payments are **strictly manual verification only**. Automated bank or Telebirr API integrations are intentionally disabled (`paymentMode: "manual_only"`).
+
+Supported manual transfer methods:
 - Telebirr (`telebirr`)
 - Commercial Bank of Ethiopia (`cbe`)
 - Awash Bank (`awash`)
@@ -39,7 +41,7 @@ All 7 Ethiopian payment methods are active in the manual verification queue:
 - Bank of Oromia (`oromia`)
 - Other Ethiopian Bank / EthSwitch / RTGS (`bank_transfer`)
 
-Paid plans are **never** activated solely by uploading a screenshot. Official automated gateway APIs report `configuration_required` via `GET /api/v1/health` until real provider credentials are added to `.env`.
+Paid plans are **never** activated solely by uploading a screenshot. Every submission stays `pending` until an authorized administrator approves, rejects, or refunds it.
 
 ## 4. Deployment Procedures
 

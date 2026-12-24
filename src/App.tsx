@@ -8,13 +8,16 @@ import {
   Heart,
   Home,
   LayoutDashboard,
-  MapPin,
+  Lock,
+  LogIn,
+  LogOut,
   MessageSquare,
   Package,
   Palette,
   Plus,
   Search,
   SlidersHorizontal,
+  Sparkles,
   Store,
   Tag,
   Truck,
@@ -30,9 +33,13 @@ import type {
   ListingAttributes,
   ListingItem,
   ListingType,
+  NotificationItem,
   NotificationPreferences,
   OfflineDraft,
   PaymentMethod,
+  PlanOption,
+  SocialChannelConfig,
+  SocialPlatform,
   UserRole,
 } from './types';
 import { HERO_BANNER_IMAGE, MARKET_CATEGORIES, createInitialSeed } from './data/seed';
@@ -57,7 +64,9 @@ import { DashboardHub } from './components/DashboardHub';
 import { DirectoryView } from './components/DirectoryView';
 import { InfoModal } from './components/InfoModal';
 import { AuthModal } from './components/AuthModal';
+import { NotificationBell } from './components/NotificationBell';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { LocationCombobox } from './components/LocationCombobox';
 
 type ViewMode = 'explore' | 'detail' | 'directory' | 'saved' | 'messages' | 'dashboard' | 'plans' | 'compose';
 type ThemeCode = 'merkato' | 'emerald';
@@ -65,6 +74,8 @@ type ThemeCode = 'merkato' | 'emerald';
 const SAVED_KEY = 'maraki_saved_ids_v1';
 const LANG_KEY = 'maraki_lang_v1';
 const THEME_KEY = 'maraki_theme_v1';
+const READ_NOTIFS_KEY = 'maraki_read_notifs_v1';
+const ALERT_FILTER_KEY = 'maraki_alert_filter_v1';
 const HERO_COFFEE_IMAGE = '/src/assets/images/listing_habesha_coffee_1797771892559.jpg';
 const SEARCH_BUTTON_LABELS: Record<LanguageCode, string> = {
   am: 'ፈልግ',
@@ -116,9 +127,35 @@ export default function App() {
   const [selectedListingId, setSelectedListingId] = useState<string | null>(null);
   const [editingDraft, setEditingDraft] = useState<OfflineDraft | null>(null);
   const [editingListing, setEditingListing] = useState<ListingItem | null>(null);
-  const [activeRole, setActiveRole] = useState<UserRole>('seller');
+  const [composerDefaultType, setComposerDefaultType] = useState<ListingType | undefined>(undefined);
+  const [activeRole, setActiveRole] = useState<UserRole>('buyer');
   const [infoModal, setInfoModal] = useState<'docs' | 'policies' | null>(null);
   const [toast, setToast] = useState<string>('');
+  const [publicAlerts, setPublicAlerts] = useState<NotificationItem[]>([]);
+  const [liveAlert, setLiveAlert] = useState<NotificationItem | null>(null);
+  const [readNotifIds, setReadNotifIds] = useState<Set<string>>(() => {
+    try {
+      const raw = localStorage.getItem(READ_NOTIFS_KEY);
+      if (raw) return new Set(JSON.parse(raw) as string[]);
+    } catch {
+      // ignore
+    }
+    return new Set();
+  });
+  const [alertCategoryFilter, setAlertCategoryFilter] = useState<ListingType | 'all'>(() => {
+    try {
+      const raw = localStorage.getItem(ALERT_FILTER_KEY) as ListingType | 'all' | null;
+      if (raw && ['all', 'sales', 'rentals', 'services', 'jobs', 'books', 'logistics'].includes(raw)) {
+        return raw;
+      }
+    } catch {
+      // ignore
+    }
+    return 'all';
+  });
+
+  const canAccessDashboard = Boolean(currentUser && currentUser.role !== 'buyer');
+  const isAm = lang === 'am' || lang === 'ti';
 
   // Network / Offline mode
   const [simulatedOffline, setSimulatedOffline] = useState(false);
@@ -142,6 +179,7 @@ export default function App() {
   const [activeType, setActiveType] = useState<ListingType | 'all'>('all');
   const [subcategoryFilter, setSubcategoryFilter] = useState('all');
   const [locationFilter, setLocationFilter] = useState('all');
+  const [locationQuery, setLocationQuery] = useState('');
   const [conditionFilter, setConditionFilter] = useState('all');
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
@@ -151,7 +189,8 @@ export default function App() {
   const [directoryTab, setDirectoryTab] = useState<'merchants' | 'organizations'>('merchants');
   const [sellerFilter, setSellerFilter] = useState<{ id: string; name: string } | null>(null);
   const [sortBy, setSortBy] = useState<'newest' | 'price_asc' | 'price_desc' | 'most_viewed'>('newest');
-  const [visibleLimit, setVisibleLimit] = useState(6);
+  const [visibleLimit, setVisibleLimit] = useState(12);
+  const loadMoreSentinelRef = useRef<HTMLDivElement>(null);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -200,19 +239,128 @@ export default function App() {
     [csrfToken, lang, showToast]
   );
 
+  const refreshPublicAlerts = useCallback(async () => {
+    try {
+      const res = await fetch('/api/v1/notifications/public');
+      if (res.ok) {
+        const json = (await res.json()) as ApiEnvelope<NotificationItem[]>;
+        if (json.success && Array.isArray(json.data)) {
+          setPublicAlerts(json.data);
+        }
+      }
+    } catch {
+      // keep existing alerts offline
+    }
+  }, []);
+
   useEffect(() => {
     refreshBootstrap();
+    refreshPublicAlerts();
     listOfflineDrafts().then(setOfflineDrafts).catch(() => {});
     fetch('/api/v1/auth/me')
       .then((r) => r.json())
       .then((json: ApiEnvelope<{ user: AuthUser | null; csrfToken?: string | null }>) => {
         if (json.success && json.data?.user) {
           setCurrentUser(json.data.user);
+          setActiveRole(json.data.user.role);
           setCsrfToken(json.data.csrfToken ?? null);
         }
       })
       .catch(() => {});
-  }, [refreshBootstrap]);
+  }, [refreshBootstrap, refreshPublicAlerts]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(READ_NOTIFS_KEY, JSON.stringify(Array.from(readNotifIds)));
+    } catch {
+      // ignore
+    }
+  }, [readNotifIds]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(ALERT_FILTER_KEY, alertCategoryFilter);
+    } catch {
+      // ignore
+    }
+  }, [alertCategoryFilter]);
+
+  // Real-time SSE stream for instant new-listing notifications (guests, buyers & all users)
+  useEffect(() => {
+    if (isOffline || typeof EventSource === 'undefined') return;
+    let source: EventSource | null = null;
+    try {
+      source = new EventSource('/api/v1/events');
+      source.addEventListener('new_listing', (evt) => {
+        try {
+          const notif = JSON.parse((evt as MessageEvent).data) as NotificationItem;
+          setPublicAlerts((prev) => [notif, ...prev.filter((n) => n.id !== notif.id)].slice(0, 30));
+          refreshBootstrap();
+          const matchesFilter = alertCategoryFilter === 'all' || !notif.listingType || notif.listingType === alertCategoryFilter;
+          if (matchesFilter) {
+            setLiveAlert(notif);
+            setTimeout(() => {
+              setLiveAlert((curr) => (curr?.id === notif.id ? null : curr));
+            }, 6500);
+            if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+              try {
+                new Notification(notif.title, {
+                  body: notif.body,
+                  icon: '/icons/icon-192.png',
+                });
+              } catch {
+                // ignore notification constructor errors on restricted devices
+              }
+            }
+          }
+        } catch {
+          // ignore malformed event payload
+        }
+      });
+    } catch {
+      // ignore EventSource errors
+    }
+    return () => {
+      source?.close();
+    };
+  }, [isOffline, alertCategoryFilter, refreshBootstrap]);
+
+  const unreadNotifIds = useMemo(() => {
+    const s = new Set<string>();
+    for (const n of publicAlerts) {
+      if (!readNotifIds.has(n.id)) s.add(n.id);
+    }
+    return s;
+  }, [publicAlerts, readNotifIds]);
+
+  const handleMarkAllPublicAlertsRead = useCallback(() => {
+    setReadNotifIds((prev) => {
+      const next = new Set(prev);
+      for (const n of publicAlerts) next.add(n.id);
+      return next;
+    });
+    if (currentUser) {
+      authFetch('/api/v1/notifications/read-all', { method: 'POST' }).catch(() => {});
+    }
+  }, [publicAlerts, currentUser, authFetch]);
+
+  const handleOpenListingById = useCallback(
+    (listingId: string) => {
+      const matched = snapshot.listings.find((l) => l.id === listingId);
+      if (matched) {
+        setSelectedListingId(matched.id);
+        setView('detail');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        refreshBootstrap().then(() => {
+          setSelectedListingId(listingId);
+          setView('detail');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+      }
+    },
+    [snapshot.listings, refreshBootstrap]
+  );
 
   useEffect(() => {
     const onOnline = () => setBrowserOffline(false);
@@ -260,23 +408,50 @@ export default function App() {
 
   const filteredListings = useMemo(
     () =>
-      filterAndSortListings(snapshot.listings, {
-        query: searchQuery,
-        listingType: activeType,
-        subcategoryId: subcategoryFilter,
-        locationId: locationFilter,
-        condition: conditionFilter,
-        verifiedOnly,
-        shopsOnly,
-        sellerId: sellerFilter?.id,
-        minPrice: minPrice ? Number(minPrice) : undefined,
-        maxPrice: maxPrice ? Number(maxPrice) : undefined,
-        sortBy,
-      }),
-    [snapshot.listings, searchQuery, activeType, subcategoryFilter, locationFilter, conditionFilter, verifiedOnly, shopsOnly, sellerFilter, minPrice, maxPrice, sortBy]
+      filterAndSortListings(
+        snapshot.listings,
+        {
+          query: searchQuery,
+          listingType: activeType,
+          subcategoryId: subcategoryFilter,
+          locationId: locationFilter,
+          locationQuery,
+          condition: conditionFilter,
+          verifiedOnly,
+          shopsOnly,
+          sellerId: sellerFilter?.id,
+          minPrice: minPrice ? Number(minPrice) : undefined,
+          maxPrice: maxPrice ? Number(maxPrice) : undefined,
+          sortBy,
+        },
+        snapshot.locations
+      ),
+    [snapshot.listings, snapshot.locations, searchQuery, activeType, subcategoryFilter, locationFilter, locationQuery, conditionFilter, verifiedOnly, shopsOnly, sellerFilter, minPrice, maxPrice, sortBy]
   );
 
+  const hasMoreListings = filteredListings.length > visibleLimit;
   const visibleListings = filteredListings.slice(0, visibleLimit);
+
+  useEffect(() => {
+    if (view !== 'explore' || loading || !hasMoreListings) return;
+    const node = loadMoreSentinelRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') {
+      // Fallback for older browsers without IntersectionObserver: show all listings automatically
+      setVisibleLimit(filteredListings.length);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisibleLimit((prev) => Math.min(filteredListings.length, prev + 12));
+        }
+      },
+      { rootMargin: '500px 0px' }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [view, loading, hasMoreListings, filteredListings.length, visibleLimit]);
+
   const selectedListing = useMemo(
     () => snapshot.listings.find((l) => l.id === selectedListingId) ?? null,
     [snapshot.listings, selectedListingId]
@@ -292,6 +467,11 @@ export default function App() {
     if (viewParam === 'plans') {
       deepLinkHandledRef.current = true;
       setView('plans');
+      return;
+    }
+    if (viewParam === 'dashboard') {
+      deepLinkHandledRef.current = true;
+      setView('dashboard');
       return;
     }
     if (viewParam === 'directory') {
@@ -388,11 +568,13 @@ export default function App() {
     listingType: ListingType;
     categoryId: string;
     subcategoryId?: string;
+    subcategoryLabel?: string;
     title: string;
     description: string;
     priceEtb: number;
     negotiable: boolean;
     locationId: string;
+    locationLabel?: string;
     attributes: ListingAttributes;
     images: string[];
   }): Promise<{ ok: boolean; error?: string; fields?: Record<string, string> }> {
@@ -459,7 +641,7 @@ export default function App() {
     setOfflineDrafts(await listOfflineDrafts());
     setEditingDraft(null);
     setEditingListing(null);
-    setView('dashboard');
+    setView(canAccessDashboard ? 'dashboard' : 'explore');
     showToast(ui.toastDraftSaved);
   }
 
@@ -485,11 +667,13 @@ export default function App() {
             listingType: draft.listingType,
             categoryId: draft.categoryId,
             subcategoryId: draft.subcategoryId,
+            subcategoryLabel: draft.subcategoryLabel,
             title: draft.title,
             description: draft.description || ui.untitledDraft,
             priceEtb: draft.priceEtb || 1000,
             negotiable: draft.negotiable,
             locationId: draft.locationId,
+            locationLabel: draft.locationLabel,
             attributes: draft.attributes,
             images: draft.images,
           }),
@@ -689,6 +873,121 @@ export default function App() {
     }
   }
 
+  async function handleTogglePlansEnabled(enabled: boolean) {
+    const res = await authFetch('/api/v1/admin/settings', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ plansEnabled: enabled }),
+    });
+    if (res.ok) {
+      await refreshBootstrap();
+      showToast(
+        enabled
+          ? (isAm ? 'እቅዶች አክቲቭ (ክፍት) ሆነዋል።' : 'Plans enabled.')
+          : (isAm ? 'እቅዶች ዲአክቲቭ (ዝግ) ሆነዋል።' : 'Plans deactivated.')
+      );
+    }
+  }
+
+  async function handleCreatePlan(payload: Omit<PlanOption, 'id'>) {
+    try {
+      const res = await authFetch('/api/v1/admin/plans', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const json = (await res.json()) as ApiEnvelope<PlanOption>;
+      if (!res.ok || !json.success) return { ok: false, error: json.error?.message };
+      await refreshBootstrap();
+      showToast(isAm ? 'አዲስ እቅድ ተጨምሯል።' : 'Plan added.');
+      return { ok: true };
+    } catch {
+      return { ok: false, error: ui.toastOfflineAction };
+    }
+  }
+
+  async function handleUpdatePlan(id: string, payload: Partial<PlanOption>) {
+    try {
+      const res = await authFetch(`/api/v1/admin/plans/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const json = (await res.json()) as ApiEnvelope<PlanOption>;
+      if (!res.ok || !json.success) return { ok: false, error: json.error?.message };
+      await refreshBootstrap();
+      showToast(isAm ? 'እቅዱ ተዘምኗል።' : 'Plan updated.');
+      return { ok: true };
+    } catch {
+      return { ok: false, error: ui.toastOfflineAction };
+    }
+  }
+
+  async function handleDeletePlan(id: string) {
+    try {
+      const res = await authFetch(`/api/v1/admin/plans/${id}`, { method: 'DELETE' });
+      const json = (await res.json()) as ApiEnvelope<{ deletedId: string }>;
+      if (!res.ok || !json.success) return { ok: false, error: json.error?.message };
+      await refreshBootstrap();
+      showToast(isAm ? 'እቅዱ ተሰርዟል።' : 'Plan deleted.');
+      return { ok: true };
+    } catch {
+      return { ok: false, error: ui.toastOfflineAction };
+    }
+  }
+
+  async function handleSaveSocialSettings(payload: { socialAutoQueue: boolean; socialChannels: SocialChannelConfig[] }) {
+    try {
+      const res = await authFetch('/api/v1/admin/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const json = (await res.json()) as ApiEnvelope<unknown>;
+      if (!res.ok || !json.success) return { ok: false, error: json.error?.message };
+      await refreshBootstrap();
+      showToast(isAm ? 'የሶሻል ሚዲያ ቻናሎች ተቀምጠዋል።' : 'Social channel settings saved.');
+      return { ok: true };
+    } catch {
+      return { ok: false, error: ui.toastOfflineAction };
+    }
+  }
+
+  async function handleQueueSocialPost(payload: { listingId?: string; title?: string; caption?: string }) {
+    try {
+      const res = await authFetch('/api/v1/admin/social/queue', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const json = (await res.json()) as ApiEnvelope<unknown>;
+      if (!res.ok || !json.success) return { ok: false, error: json.error?.message };
+      await refreshBootstrap();
+      showToast(isAm ? 'ፖስቱ ለ4ቱም ቻናሎች ተዘጋጅቷል።' : 'Social post queued.');
+      return { ok: true };
+    } catch {
+      return { ok: false, error: ui.toastOfflineAction };
+    }
+  }
+
+  async function handleUpdateSocialStatus(id: string, platform: SocialPlatform, status: 'pending' | 'posted' | 'skipped') {
+    const res = await authFetch(`/api/v1/admin/social/queue/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ platform, status }),
+    });
+    if (res.ok) {
+      await refreshBootstrap();
+    }
+  }
+
+  async function handleDeleteSocialPost(id: string) {
+    const res = await authFetch(`/api/v1/admin/social/queue/${id}`, { method: 'DELETE' });
+    if (res.ok) {
+      await refreshBootstrap();
+    }
+  }
+
   async function handleAddBranch(payload: { name: string; location: string; manager: string }) {
     const res = await authFetch('/api/v1/enterprise/branches', {
       method: 'POST',
@@ -794,6 +1093,8 @@ export default function App() {
     await fetch('/api/v1/auth/logout', { method: 'POST' });
     setCurrentUser(null);
     setCsrfToken(null);
+    setActiveRole('buyer');
+    if (view === 'dashboard') setView('explore');
     await refreshBootstrap();
     showToast(ui.toastSignedOut);
   }
@@ -833,6 +1134,7 @@ export default function App() {
     setActiveType('all');
     setSubcategoryFilter('all');
     setLocationFilter('all');
+    setLocationQuery('');
     setConditionFilter('all');
     setMinPrice('');
     setMaxPrice('');
@@ -852,13 +1154,12 @@ export default function App() {
     { id: 'logistics', label: t.logistics, iconColor: 'text-[#D9480F]', circleBg: 'bg-[#FFF1E8]', Icon: Truck },
   ];
 
+  const plansEnabled = snapshot.platformSettings?.plansEnabled !== false;
   const navItems: { id: ViewMode; label: string }[] = [
     { id: 'explore', label: t.navExplore },
-    { id: 'directory', label: cs.directoryNavLabel },
     { id: 'saved', label: t.navSaved },
     { id: 'messages', label: t.navMessages },
-    { id: 'dashboard', label: t.navDashboard },
-    { id: 'plans', label: t.navPlans },
+    ...(canAccessDashboard ? [{ id: 'dashboard' as ViewMode, label: t.navDashboard }] : []),
   ];
 
   return (
@@ -967,9 +1268,49 @@ export default function App() {
                 </option>
               ))}
             </select>
+            <NotificationBell
+              lang={lang}
+              isEmerald={isEmerald}
+              notifications={publicAlerts}
+              unreadIds={unreadNotifIds}
+              categoryFilter={alertCategoryFilter}
+              onChangeCategoryFilter={setAlertCategoryFilter}
+              onMarkAllRead={handleMarkAllPublicAlertsRead}
+              onOpenListingById={handleOpenListingById}
+            />
+            {currentUser ? (
+              !canAccessDashboard && (
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  title={ui.signOut}
+                  className={`hidden sm:inline-flex items-center gap-1 min-h-[38px] px-2.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    isEmerald
+                      ? 'border-white/25 bg-white/10 text-white hover:bg-white/20'
+                      : 'border-mk-border bg-mk-bg text-mk-text hover:border-mk-primary'
+                  }`}
+                >
+                  <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="max-w-[90px] truncate">{currentUser.name}</span>
+                </button>
+              )
+            ) : (
+              <button
+                type="button"
+                onClick={() => setAuthModalOpen(true)}
+                className={`hidden sm:inline-flex items-center gap-1 min-h-[38px] px-3 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  isEmerald
+                    ? 'border-white/25 bg-white/10 text-white hover:bg-white/20'
+                    : 'border-mk-border bg-mk-bg text-mk-text hover:border-mk-primary'
+                }`}
+              >
+                <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{isAm ? 'ግባ' : 'Sign In'}</span>
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => { setEditingDraft(null); setEditingListing(null); setView('compose'); }}
+              onClick={() => { setComposerDefaultType(undefined); setEditingDraft(null); setEditingListing(null); setView('compose'); }}
               className="hidden sm:inline-flex items-center min-h-[38px] px-4 py-1.5 rounded-lg bg-mk-accent hover:bg-mk-accent-hover text-[#1F1612] text-xs sm:text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-[0_1px_2px_rgba(20,35,28,0.12)]"
             >
               {t.postListing}
@@ -981,8 +1322,8 @@ export default function App() {
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-5 sm:pt-6 pb-24 md:pb-12">
         {view === 'explore' && (
           <div className="space-y-6 sm:space-y-8">
-            <section className="relative grid grid-cols-1 lg:grid-cols-12 items-stretch rounded-2xl overflow-hidden bg-gradient-to-br from-mk-primary-hover via-mk-primary to-mk-primary-end hero-shadow">
-              <div className={`relative z-10 flex flex-col justify-between gap-5 ${isEmerald ? 'lg:col-span-8 p-5 sm:p-8' : 'lg:col-span-7 p-6 sm:p-9 lg:pr-12 gap-6'}`}>
+            <section className="relative grid grid-cols-1 lg:grid-cols-12 items-stretch rounded-2xl bg-gradient-to-br from-mk-primary-hover via-mk-primary to-mk-primary-end hero-shadow">
+              <div className={`relative z-20 flex flex-col justify-between gap-5 ${isEmerald ? 'lg:col-span-8 p-5 sm:p-8' : 'lg:col-span-7 p-6 sm:p-9 lg:pr-12 gap-6'}`}>
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2.5">
                     <div className="flex flex-wrap items-center gap-2">
@@ -1043,21 +1384,22 @@ export default function App() {
                       />
                     </div>
                     <span className="hidden sm:block h-6 w-px bg-mk-border mx-1 shrink-0" aria-hidden="true" />
-                    <div className="relative sm:w-48 shrink-0">
-                      <MapPin className="h-4 w-4 text-mk-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
-                      <select
-                        aria-label={t.allLocations}
-                        value={locationFilter}
-                        onChange={(e) => setLocationFilter(e.target.value)}
-                        className="w-full min-h-[42px] pl-8 pr-2 rounded-lg bg-transparent text-sm text-mk-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mk-primary cursor-pointer"
-                      >
-                        <option value="all">{t.allLocations}</option>
-                        {snapshot.locations.map((loc) => (
-                          <option key={loc.id} value={loc.id}>
-                            {lang === 'am' || lang === 'ti' ? loc.labelAm : loc.labelEn}
-                          </option>
-                        ))}
-                      </select>
+                    <div className="relative sm:w-56 shrink-0">
+                      <LocationCombobox
+                        id="hero-location-filter"
+                        lang={lang}
+                        locations={snapshot.locations}
+                        valueId={locationFilter}
+                        customLabel={locationQuery}
+                        mode="filter"
+                        allLabel={t.allLocations}
+                        ariaLabel={t.allLocations}
+                        inputClassName="min-h-[42px] rounded-lg bg-transparent text-sm text-mk-text placeholder:text-mk-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mk-primary"
+                        onChange={({ locationId: nextId, customLabel: nextCustom }) => {
+                          setLocationFilter(nextId);
+                          setLocationQuery(nextCustom);
+                        }}
+                      />
                     </div>
                     <button
                       type="submit"
@@ -1071,7 +1413,7 @@ export default function App() {
               </div>
 
               {isEmerald ? (
-                <div className="hidden lg:block lg:col-span-4 relative min-h-full overflow-hidden bg-mk-primary-hover">
+                <div className="hidden lg:block lg:col-span-4 relative min-h-full overflow-hidden rounded-r-2xl bg-mk-primary-hover">
                   <img
                     src={HERO_BANNER_IMAGE}
                     alt={ui.heroImageAlt}
@@ -1081,7 +1423,7 @@ export default function App() {
                   <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-r from-mk-primary via-mk-primary/25 to-transparent" />
                 </div>
               ) : (
-                <div className="lg:col-span-5 relative min-h-[210px] lg:min-h-full overflow-hidden">
+                <div className="lg:col-span-5 relative min-h-[210px] lg:min-h-full overflow-hidden rounded-b-2xl lg:rounded-b-none lg:rounded-r-2xl">
                   <div
                     aria-hidden="true"
                     className="hidden lg:block absolute inset-y-0 -left-10 w-24 bg-mk-accent -skew-x-12 z-[1]"
@@ -1113,30 +1455,68 @@ export default function App() {
             <section id="marketplace-results" className="space-y-4">
               {isEmerald ? (
                 <div className="space-y-4 border-b border-mk-border pb-4">
-                  <div className="flex items-start gap-3 sm:gap-6 overflow-x-auto no-scrollbar py-1">
+                  <div className="flex items-start gap-3 sm:gap-5 overflow-x-auto no-scrollbar py-1">
                     {categoryTabs.map((cat) => {
                       const Icon = cat.Icon;
                       const active = activeType === cat.id;
+                      const isJobs = cat.id === 'jobs';
                       return (
-                        <button
-                          key={cat.id}
-                          type="button"
-                          onClick={() => { setActiveType(cat.id); setSubcategoryFilter('all'); setVisibleLimit(6); }}
-                          className="flex flex-col items-center gap-1.5 shrink-0 min-w-[64px] sm:min-w-[76px] group cursor-pointer"
-                        >
-                          <span
-                            className={`h-12 w-12 sm:h-14 sm:w-14 rounded-full flex items-center justify-center transition-all border ${
-                              active
-                                ? 'bg-mk-primary border-mk-primary text-white shadow-sm scale-105'
-                                : `${cat.circleBg} border-mk-border group-hover:border-mk-primary`
-                            }`}
+                        <div key={cat.id} className="contents">
+                          <button
+                            type="button"
+                            onClick={() => { setActiveType(cat.id); setSubcategoryFilter('all'); setVisibleLimit(12); }}
+                            className="flex flex-col items-center gap-1.5 shrink-0 min-w-[64px] sm:min-w-[74px] group cursor-pointer"
                           >
-                            <Icon className={`h-5 w-5 sm:h-6 sm:w-6 ${active ? 'text-white' : cat.iconColor}`} strokeWidth={2} aria-hidden="true" />
-                          </span>
-                          <span className={`text-[11px] sm:text-xs leading-tight text-center whitespace-nowrap ${active ? 'text-mk-primary font-bold' : 'text-mk-body font-medium'}`}>
-                            {cat.label}
-                          </span>
-                        </button>
+                            <span
+                              className={`h-12 w-12 sm:h-14 sm:w-14 rounded-full flex items-center justify-center transition-all border ${
+                                active
+                                  ? 'bg-mk-primary border-mk-primary text-white shadow-sm scale-105'
+                                  : `${cat.circleBg} border-mk-border group-hover:border-mk-primary`
+                              }`}
+                            >
+                              <Icon className={`h-5 w-5 sm:h-6 sm:w-6 ${active ? 'text-white' : cat.iconColor}`} strokeWidth={2} aria-hidden="true" />
+                            </span>
+                            <span className={`text-[11px] sm:text-xs leading-tight text-center whitespace-nowrap ${active ? 'text-mk-primary font-bold' : 'text-mk-body font-medium'}`}>
+                              {cat.label}
+                            </span>
+                          </button>
+                          {isJobs && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDirectoryTab('merchants');
+                                  setView('directory');
+                                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                                }}
+                                className="flex flex-col items-center gap-1.5 shrink-0 min-w-[64px] sm:min-w-[74px] group cursor-pointer"
+                              >
+                                <span className="h-12 w-12 sm:h-14 sm:w-14 rounded-full flex items-center justify-center transition-all border bg-[#FFF1E8] border-mk-border group-hover:border-mk-primary">
+                                  <Store className="h-5 w-5 sm:h-6 sm:w-6 text-mk-primary" strokeWidth={2} aria-hidden="true" />
+                                </span>
+                                <span className="text-[11px] sm:text-xs leading-tight text-center whitespace-nowrap text-mk-body font-medium">
+                                  {cs.quickBrowseMerchants}
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDirectoryTab('organizations');
+                                  setView('directory');
+                                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                                }}
+                                className="flex flex-col items-center gap-1.5 shrink-0 min-w-[64px] sm:min-w-[74px] group cursor-pointer"
+                              >
+                                <span className="h-12 w-12 sm:h-14 sm:w-14 rounded-full flex items-center justify-center transition-all border bg-[#E9F5EE] border-mk-border group-hover:border-mk-secondary">
+                                  <Building2 className="h-5 w-5 sm:h-6 sm:w-6 text-mk-secondary" strokeWidth={2} aria-hidden="true" />
+                                </span>
+                                <span className="text-[11px] sm:text-xs leading-tight text-center whitespace-nowrap text-mk-body font-medium">
+                                  {cs.quickBrowseOrgs}
+                                </span>
+                              </button>
+                            </>
+                          )}
+                        </div>
                       );
                     })}
                   </div>
@@ -1176,20 +1556,50 @@ export default function App() {
                     {categoryTabs.map((cat) => {
                       const Icon = cat.Icon;
                       const active = activeType === cat.id;
+                      const isJobs = cat.id === 'jobs';
                       return (
-                        <button
-                          key={cat.id}
-                          type="button"
-                          onClick={() => { setActiveType(cat.id); setSubcategoryFilter('all'); setVisibleLimit(6); }}
-                          className={`min-h-[42px] px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                            active
-                              ? 'bg-mk-primary text-white shadow-[0_6px_14px_-8px_rgba(217,72,15,0.65)]'
-                              : 'bg-white border border-mk-border-strong text-mk-text hover:border-mk-primary'
-                          }`}
-                        >
-                          <Icon className={`h-4 w-4 ${active ? 'text-white' : cat.iconColor}`} strokeWidth={2} aria-hidden="true" />
-                          <span>{cat.label}</span>
-                        </button>
+                        <div key={cat.id} className="contents">
+                          <button
+                            type="button"
+                            onClick={() => { setActiveType(cat.id); setSubcategoryFilter('all'); setVisibleLimit(12); }}
+                            className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                              active
+                                ? 'bg-mk-primary text-white shadow-[0_6px_14px_-8px_rgba(217,72,15,0.65)]'
+                                : 'bg-white border border-mk-border-strong text-mk-text hover:border-mk-primary'
+                            }`}
+                          >
+                            <Icon className={`h-4 w-4 ${active ? 'text-white' : cat.iconColor}`} strokeWidth={2} aria-hidden="true" />
+                            <span>{cat.label}</span>
+                          </button>
+                          {isJobs && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDirectoryTab('merchants');
+                                  setView('directory');
+                                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                                }}
+                                className="min-h-[42px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer bg-white border border-mk-border-strong text-mk-text hover:border-mk-primary hover:text-mk-primary"
+                              >
+                                <Store className="h-4 w-4 text-mk-primary" strokeWidth={2} aria-hidden="true" />
+                                <span>{cs.quickBrowseMerchants}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDirectoryTab('organizations');
+                                  setView('directory');
+                                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                                }}
+                                className="min-h-[42px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer bg-white border border-mk-border-strong text-mk-text hover:border-mk-secondary hover:text-mk-secondary"
+                              >
+                                <Building2 className="h-4 w-4 text-mk-secondary" strokeWidth={2} aria-hidden="true" />
+                                <span>{cs.quickBrowseOrgs}</span>
+                              </button>
+                            </>
+                          )}
+                        </div>
                       );
                     })}
                   </div>
@@ -1225,45 +1635,6 @@ export default function App() {
                 </div>
               )}
 
-              {/* Quick browse strip for Books, Merchants & Organizations */}
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveType('books');
-                    setSubcategoryFilter('all');
-                    setVisibleLimit(6);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#8B4513]/25 bg-[#FAF3E8] text-[#5C2E0E] font-semibold hover:border-[#8B4513] transition-colors cursor-pointer"
-                >
-                  <BookOpen className="h-3.5 w-3.5 text-[#8B4513]" aria-hidden="true" />
-                  <span>{cs.quickBrowseBooks}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDirectoryTab('merchants');
-                    setView('directory');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-mk-border-strong bg-white text-mk-text font-semibold hover:border-mk-primary hover:text-mk-primary transition-colors cursor-pointer"
-                >
-                  <Store className="h-3.5 w-3.5 text-mk-primary" aria-hidden="true" />
-                  <span>{cs.quickBrowseMerchants}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDirectoryTab('organizations');
-                    setView('directory');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-mk-border-strong bg-white text-mk-text font-semibold hover:border-mk-secondary hover:text-mk-secondary transition-colors cursor-pointer"
-                >
-                  <Building2 className="h-3.5 w-3.5 text-mk-secondary" aria-hidden="true" />
-                  <span>{cs.quickBrowseOrgs}</span>
-                </button>
-              </div>
 
               {sellerFilter && (
                 <div className="flex flex-wrap items-center gap-2 rounded-lg border border-mk-primary/25 bg-mk-primary-soft/60 px-3.5 py-2 text-xs text-mk-text">
@@ -1287,7 +1658,7 @@ export default function App() {
                 <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5" role="group" aria-label={ui.subcategory}>
                   <button
                     type="button"
-                    onClick={() => { setSubcategoryFilter('all'); setVisibleLimit(6); }}
+                    onClick={() => { setSubcategoryFilter('all'); setVisibleLimit(12); }}
                     className={`min-h-[34px] px-3.5 py-1 rounded-full text-xs font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
                       subcategoryFilter === 'all'
                         ? 'bg-mk-primary border-mk-primary text-white'
@@ -1309,7 +1680,7 @@ export default function App() {
                       <button
                         key={sub.id}
                         type="button"
-                        onClick={() => { setSubcategoryFilter(sub.id); setVisibleLimit(6); }}
+                        onClick={() => { setSubcategoryFilter(sub.id); setVisibleLimit(12); }}
                         className={`min-h-[34px] px-3.5 py-1 rounded-full text-xs font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
                           active
                             ? 'bg-mk-primary border-mk-primary text-white'
@@ -1356,7 +1727,7 @@ export default function App() {
                   </div>
                   <div className="sm:col-span-2 lg:col-span-4 pt-1 border-t border-mk-divider flex items-center gap-4">
                     <label className="inline-flex items-center gap-2 text-mk-body font-medium cursor-pointer">
-                      <input type="checkbox" checked={shopsOnly} onChange={(e) => { setShopsOnly(e.target.checked); setVisibleLimit(6); }} className="h-3.5 w-3.5 accent-mk-primary" />
+                      <input type="checkbox" checked={shopsOnly} onChange={(e) => { setShopsOnly(e.target.checked); setVisibleLimit(12); }} className="h-3.5 w-3.5 accent-mk-primary" />
                       <span>{BUSINESS_STRINGS[lang].shopsOnlyFilter}</span>
                     </label>
                   </div>
@@ -1365,7 +1736,7 @@ export default function App() {
 
               <div className="flex items-center justify-between text-xs text-mk-muted">
                 <p className="font-latin tabular-nums">{filteredListings.length} {t.resultsCount}</p>
-                {offlineDrafts.length > 0 && (
+                {offlineDrafts.length > 0 && canAccessDashboard && (
                   <button type="button" onClick={() => setView('dashboard')} className="text-mk-warn-text font-medium underline cursor-pointer">
                     {offlineDrafts.length} {ui.offlineDraftsCount}
                   </button>
@@ -1401,13 +1772,26 @@ export default function App() {
                       />
                     ))}
                   </div>
-                  {filteredListings.length > visibleLimit && (
-                    <div className="pt-2 text-center">
-                      <button type="button" onClick={() => setVisibleLimit((prev) => prev + 6)} className="px-6 py-2.5 rounded-lg border border-mk-border-strong bg-white text-sm font-medium text-mk-text hover:border-mk-primary cursor-pointer">
-                        {t.loadMore}
-                      </button>
+                  {hasMoreListings ? (
+                    <div
+                      ref={loadMoreSentinelRef}
+                      aria-live="polite"
+                      className="pt-4 pb-2 flex items-center justify-center gap-2 text-xs text-mk-muted"
+                    >
+                      <span className="h-4 w-4 rounded-full border-2 border-mk-border-strong border-t-mk-primary animate-spin" aria-hidden="true" />
+                      <span>
+                        {isAm
+                          ? `ተጨማሪ ማስታወቂያዎች በመጫን ላይ... (${visibleListings.length}/${filteredListings.length})`
+                          : `Loading more listings... (${visibleListings.length}/${filteredListings.length})`}
+                      </span>
                     </div>
-                  )}
+                  ) : filteredListings.length > 0 ? (
+                    <p className="pt-3 text-center text-xs text-mk-muted font-latin tabular-nums">
+                      {isAm
+                        ? `ሁሉም ${filteredListings.length} ማስታወቂያዎች ታይተዋል`
+                        : `Showing all ${filteredListings.length} listings`}
+                    </p>
+                  ) : null}
                 </>
               )}
             </section>
@@ -1445,11 +1829,12 @@ export default function App() {
             t={t}
             locations={snapshot.locations}
             isOffline={isOffline}
+            defaultListingType={composerDefaultType}
             initialDraft={editingDraft}
             editingListing={editingListing}
             onPublish={handlePublishListing}
             onSaveDraft={handleSaveDraft}
-            onCancel={() => { setEditingDraft(null); setEditingListing(null); setView('explore'); }}
+            onCancel={() => { setComposerDefaultType(undefined); setEditingDraft(null); setEditingListing(null); setView('explore'); }}
           />
         )}
 
@@ -1484,6 +1869,7 @@ export default function App() {
                         setSearchQuery(ss.query === 'All listings' || ss.query === ui.allListingsQuery ? '' : ss.query);
                         setActiveType(ss.listingType);
                         setLocationFilter(ss.locationId);
+                        setLocationQuery('');
                         setVerifiedOnly(ss.verifiedOnly);
                         setView('explore');
                       }}
@@ -1544,46 +1930,99 @@ export default function App() {
         )}
 
         {view === 'plans' && (
-          <PlansBilling lang={lang} paymentProofs={snapshot.paymentProofs} onSubmitProof={handleSubmitProof} />
+          <PlansBilling
+            lang={lang}
+            plans={snapshot.plans}
+            plansEnabled={plansEnabled}
+            paymentProofs={snapshot.paymentProofs}
+            onSubmitProof={handleSubmitProof}
+          />
         )}
 
         {view === 'dashboard' && (
-          <DashboardHub
-            lang={lang}
-            syncNowLabel={t.syncNow}
-            snapshot={snapshot}
-            currentUser={currentUser}
-            offlineDrafts={offlineDrafts}
-            isOffline={isOffline}
-            activeRole={activeRole}
-            onChangeRole={setActiveRole}
-            onOpenAuth={() => setAuthModalOpen(true)}
-            onLogout={handleLogout}
-            onOpenListing={openListing}
-            onEditListing={(lst) => { setEditingListing(lst); setEditingDraft(null); setView('compose'); }}
-            onDeleteListing={handleDeleteListing}
-            onRenewListing={handleRenewListing}
-            onBoostListing={handleBoostListing}
-            onUpdateListingStatus={handleUpdateListingStatus}
-            onSyncDrafts={handleSyncDrafts}
-            onEditDraft={(d) => { setEditingDraft(d); setEditingListing(null); setView('compose'); }}
-            onDeleteDraft={handleDeleteDraft}
-            onReviewProof={handleReviewProof}
-            onRefundProof={handleRefundProof}
-            onReviewVerification={handleReviewVerification}
-            onReviewReport={handleReviewReport}
-            onReplyTicket={handleReplyTicket}
-            onAddLocation={handleAddLocation}
-            onAddBranch={handleAddBranch}
-            onAddSku={handleAddSku}
-            onAdjustStock={handleAdjustStock}
-            onUpdateJobApp={handleUpdateJobApp}
-            onMarkNotificationsRead={handleMarkNotificationsRead}
-            onUpdateNotifPrefs={handleUpdateNotifPrefs}
-            onSubmitTicket={handleSubmitTicket}
-            onRequestOtp={handleRequestOtp}
-            onVerifyOtp={handleVerifyOtp}
-          />
+          canAccessDashboard ? (
+            <DashboardHub
+              lang={lang}
+              syncNowLabel={t.syncNow}
+              snapshot={snapshot}
+              currentUser={currentUser}
+              offlineDrafts={offlineDrafts}
+              isOffline={isOffline}
+              activeRole={activeRole}
+              onChangeRole={setActiveRole}
+              onOpenAuth={() => setAuthModalOpen(true)}
+              onLogout={handleLogout}
+              onOpenListing={openListing}
+              onEditListing={(lst) => { setEditingListing(lst); setEditingDraft(null); setView('compose'); }}
+              onDeleteListing={handleDeleteListing}
+              onRenewListing={handleRenewListing}
+              onBoostListing={handleBoostListing}
+              onUpdateListingStatus={handleUpdateListingStatus}
+              onSyncDrafts={handleSyncDrafts}
+              onEditDraft={(d) => { setEditingDraft(d); setEditingListing(null); setView('compose'); }}
+              onDeleteDraft={handleDeleteDraft}
+              onReviewProof={handleReviewProof}
+              onRefundProof={handleRefundProof}
+              onReviewVerification={handleReviewVerification}
+              onReviewReport={handleReviewReport}
+              onReplyTicket={handleReplyTicket}
+              onAddLocation={handleAddLocation}
+              onAddBranch={handleAddBranch}
+              onAddSku={handleAddSku}
+              onAdjustStock={handleAdjustStock}
+              onUpdateJobApp={handleUpdateJobApp}
+              onMarkNotificationsRead={handleMarkNotificationsRead}
+              onUpdateNotifPrefs={handleUpdateNotifPrefs}
+              onSubmitTicket={handleSubmitTicket}
+              onRequestOtp={handleRequestOtp}
+              onVerifyOtp={handleVerifyOtp}
+              onQuickPost={(type) => {
+                setComposerDefaultType(type);
+                setEditingDraft(null);
+                setEditingListing(null);
+                setView('compose');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onTogglePlansEnabled={handleTogglePlansEnabled}
+              onCreatePlan={handleCreatePlan}
+              onUpdatePlan={handleUpdatePlan}
+              onDeletePlan={handleDeletePlan}
+              onSaveSocialSettings={handleSaveSocialSettings}
+              onQueueSocialPost={handleQueueSocialPost}
+              onUpdateSocialStatus={handleUpdateSocialStatus}
+              onDeleteSocialPost={handleDeleteSocialPost}
+            />
+          ) : (
+            <div className="max-w-lg mx-auto my-10 bg-white rounded-2xl border border-mk-border p-8 text-center space-y-4">
+              <div className="mx-auto h-12 w-12 rounded-full bg-mk-primary-soft flex items-center justify-center text-mk-primary">
+                <Lock className="h-6 w-6" aria-hidden="true" />
+              </div>
+              <h1 className="text-xl font-bold text-mk-text">
+                {isAm ? 'ዳሽቦርድ ለንግድ እና አስተዳዳሪዎች ብቻ ነው' : 'Dashboard is for Business & Staff Roles'}
+              </h1>
+              <p className="text-sm text-mk-muted leading-relaxed">
+                {isAm
+                  ? 'ዳሽቦርድ ለተመልካች እና ለገዢ አይታይም። ሻጭ፣ አከራይ፣ አገልግሎት ሰጪ፣ መርቸንት፣ ድርጅት፣ ቀጣሪ ወይም መፅሃፍ ሻጭ ሆነው ከገቡ የራስዎን ዳሽቦርድ ያያሉ።'
+                  : 'The dashboard is hidden from viewers and buyers. Sign in as a Seller, Property Owner, Service Provider, Merchant, Enterprise, Employer, or Bookseller to access your role-specific workspace.'}
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setView('explore')}
+                  className="px-4 py-2 rounded-lg border border-mk-border-strong text-sm font-semibold text-mk-text hover:border-mk-primary cursor-pointer"
+                >
+                  {isAm ? 'ወደ ገበያ ተመለስ' : 'Back to Marketplace'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAuthModalOpen(true)}
+                  className="px-4 py-2 rounded-lg bg-mk-primary text-white text-sm font-semibold hover:bg-mk-primary-hover cursor-pointer"
+                >
+                  {isAm ? 'በሚናዎ ይግቡ / ይመዝገቡ' : 'Sign In / Create Account'}
+                </button>
+              </div>
+            </div>
+          )
         )}
       </main>
 
@@ -1594,7 +2033,11 @@ export default function App() {
             <PWAInstallButton lang={lang} />
             <button type="button" onClick={() => setInfoModal('docs')} className="hover:text-mk-primary cursor-pointer">{t.architectureDocs}</button>
             <button type="button" onClick={() => setInfoModal('policies')} className="hover:text-mk-primary cursor-pointer">{t.policies}</button>
-            <button type="button" onClick={() => setView('dashboard')} className="hover:text-mk-primary cursor-pointer">{t.support}</button>
+            {canAccessDashboard ? (
+              <button type="button" onClick={() => setView('dashboard')} className="hover:text-mk-primary cursor-pointer">{t.support}</button>
+            ) : (
+              <button type="button" onClick={() => setInfoModal('docs')} className="hover:text-mk-primary cursor-pointer">{t.support}</button>
+            )}
           </div>
         </div>
       </footer>
@@ -1609,7 +2052,7 @@ export default function App() {
           <span className="mt-0.5 truncate">{t.navSaved}</span>
         </button>
         <div className="flex items-center justify-center">
-          <button type="button" onClick={() => { setEditingDraft(null); setEditingListing(null); setView('compose'); }} aria-label={t.postListing} className="h-11 w-11 -mt-3 rounded-full bg-mk-accent text-mk-text flex items-center justify-center shadow-sm hover:bg-mk-accent-hover cursor-pointer">
+          <button type="button" onClick={() => { setComposerDefaultType(undefined); setEditingDraft(null); setEditingListing(null); setView('compose'); }} aria-label={t.postListing} className="h-11 w-11 -mt-3 rounded-full bg-mk-accent text-mk-text flex items-center justify-center shadow-sm hover:bg-mk-accent-hover cursor-pointer">
             <Plus className="h-6 w-6" strokeWidth={2.2} />
           </button>
         </div>
@@ -1617,11 +2060,62 @@ export default function App() {
           <MessageSquare className="h-5 w-5" strokeWidth={1.8} />
           <span className="mt-0.5 truncate">{t.navMessages}</span>
         </button>
-        <button type="button" onClick={() => setView('dashboard')} className={`flex flex-col items-center justify-center h-full text-[10px] font-medium cursor-pointer ${view === 'dashboard' || view === 'plans' ? 'text-mk-primary' : 'text-mk-muted'}`}>
-          <LayoutDashboard className="h-5 w-5" strokeWidth={1.8} />
-          <span className="mt-0.5 truncate">{t.navDashboard}</span>
-        </button>
+        {canAccessDashboard ? (
+          <button type="button" onClick={() => setView('dashboard')} className={`flex flex-col items-center justify-center h-full text-[10px] font-medium cursor-pointer ${view === 'dashboard' || view === 'plans' ? 'text-mk-primary' : 'text-mk-muted'}`}>
+            <LayoutDashboard className="h-5 w-5" strokeWidth={1.8} />
+            <span className="mt-0.5 truncate">{t.navDashboard}</span>
+          </button>
+        ) : currentUser ? (
+          <button type="button" onClick={() => setView('directory')} className={`flex flex-col items-center justify-center h-full text-[10px] font-medium cursor-pointer ${view === 'directory' ? 'text-mk-primary' : 'text-mk-muted'}`}>
+            <Store className="h-5 w-5" strokeWidth={1.8} />
+            <span className="mt-0.5 truncate">{cs.directoryNavLabel}</span>
+          </button>
+        ) : (
+          <button type="button" onClick={() => setAuthModalOpen(true)} className="flex flex-col items-center justify-center h-full text-[10px] font-medium cursor-pointer text-mk-muted">
+            <LogIn className="h-5 w-5" strokeWidth={1.8} />
+            <span className="mt-0.5 truncate">{isAm ? 'ግባ' : 'Sign In'}</span>
+          </button>
+        )}
       </nav>
+
+      {liveAlert && (
+        <div
+          role="status"
+          className="fixed top-[72px] right-3 left-3 sm:left-auto sm:right-5 sm:w-[340px] z-50 rounded-xl bg-white border border-mk-primary/40 shadow-xl p-3.5 flex items-start gap-3"
+        >
+          <div className="h-8 w-8 rounded-full bg-mk-primary-soft text-mk-primary flex items-center justify-center shrink-0">
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1 space-y-1">
+            <p className="text-[11px] font-bold text-mk-primary">
+              {isAm ? 'አዲስ ማስታወቂያ ወጣ!' : 'New listing posted!'}
+            </p>
+            <p className="text-xs font-semibold text-mk-text line-clamp-1">{liveAlert.title}</p>
+            <p className="text-[11px] text-mk-muted line-clamp-1">{liveAlert.body}</p>
+            <div className="flex items-center gap-3 pt-1">
+              {liveAlert.listingId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleOpenListingById(liveAlert.listingId!);
+                    setLiveAlert(null);
+                  }}
+                  className="text-[11px] font-bold text-mk-primary hover:underline cursor-pointer"
+                >
+                  {isAm ? 'አሁን እይ →' : 'View now →'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setLiveAlert(null)}
+                className="text-[11px] text-mk-muted hover:text-mk-text cursor-pointer"
+              >
+                {isAm ? 'ዝጋ' : 'Dismiss'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {toast && (
         <div role="status" className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 rounded-lg bg-mk-text text-white px-4 py-2 text-xs font-medium shadow-md whitespace-nowrap">
@@ -1637,12 +2131,12 @@ export default function App() {
         onAuthenticated={(user, token) => {
           setCurrentUser(user);
           setCsrfToken(token);
-          if (user.role === 'super_admin' || user.role === 'admin' || user.role === 'moderator') {
-            setActiveRole('admin');
-          } else if (user.role === 'enterprise' || user.role === 'merchant') {
-            setActiveRole('enterprise');
+          setActiveRole(user.role);
+          if (user.role === 'buyer' && view === 'dashboard') {
+            setView('explore');
           }
           refreshBootstrap();
+          refreshPublicAlerts();
           showToast(`${ui.welcomePrefix} ${user.name}`);
         }}
       />

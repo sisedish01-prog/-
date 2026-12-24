@@ -9,6 +9,8 @@ import { sha256Hex } from '../utils/indexedDb';
 
 interface PlansBillingProps {
   lang: LanguageCode;
+  plans?: PlanOption[];
+  plansEnabled?: boolean;
   paymentProofs: PaymentProofItem[];
   onSubmitProof: (payload: {
     planName: string;
@@ -30,11 +32,51 @@ const ETHIOPIAN_METHODS: PaymentMethod[] = [
   'bank_transfer',
 ];
 
-export function PlansBilling({ lang, paymentProofs, onSubmitProof }: PlansBillingProps) {
+const MANUAL_INSTRUCTIONS: Record<PaymentMethod, { am: string; en: string }> = {
+  telebirr: {
+    am: 'ወደ ማራኪ ገበያ ኦፊሴላዊ የቴሌብር ቁጥር ያስተላልፉና የSMS ማረጋገጫ ቁጥሩን (Reference) ከታች ያስገቡ።',
+    en: 'Transfer to the official Maraki Gebeya Telebirr number and paste the SMS reference below.',
+  },
+  cbe: {
+    am: 'በኢትዮጵያ ንግድ ባንክ (CBE Mobile / ቅርንጫፍ) አስተላልፈው የ FT ማረጋገጫ ቁጥሩን ያስገቡ።',
+    en: 'Transfer via CBE Mobile or branch and enter the FT transaction reference below.',
+  },
+  awash: {
+    am: 'በአዋሽ ብር ወይም በቅርንጫፍ አስተላልፈው የግብይት መለያ ቁጥሩን ያስገቡ።',
+    en: 'Transfer via AwashBirr or branch and submit the transaction reference below.',
+  },
+  dashen: {
+    am: 'በአሞሌ ወይም በዳሽን ባንክ አስተላልፈው የደረሰኝ ቁጥሩን ያስገቡ።',
+    en: 'Transfer via Amole or Dashen Bank and enter the receipt reference below.',
+  },
+  abyssinia: {
+    am: 'በአፖሎ ወይም በአቢሲኒያ ሞባይል አስተላልፈው የማረጋገጫ ቁጥሩን ያስገቡ።',
+    en: 'Transfer via Apollo or BoA Mobile and provide the transfer reference below.',
+  },
+  oromia: {
+    am: 'በኦሮሚያ ባንክ አስተላልፈው የማረጋገጫ ቁጥሩን ያስገቡ።',
+    en: 'Transfer via Oro-Cash or Bank of Oromia and submit the reference number below.',
+  },
+  bank_transfer: {
+    am: 'በሌላ ባንክ (EthSwitch / RTGS) አስተላልፈው የማረጋገጫ ቁጥሩንና የደረሰኝ ፎቶውን ያስገቡ።',
+    en: 'Transfer via another Ethiopian bank (EthSwitch / RTGS) and submit the reference and receipt photo.',
+  },
+};
+
+export function PlansBilling({
+  lang,
+  plans,
+  plansEnabled = true,
+  paymentProofs,
+  onSubmitProof,
+}: PlansBillingProps) {
   const ui = UI_STRINGS[lang];
   const bs = BUSINESS_STRINGS[lang];
   const isAm = lang === 'am' || lang === 'ti';
-  const [selectedPlan, setSelectedPlan] = useState<PlanOption>(PLATFORM_PLANS[1]);
+  const activePlans = (plans && plans.length > 0 ? plans : PLATFORM_PLANS).filter((p) => p.active !== false);
+  const defaultSelected = activePlans.find((p) => p.highlighted && p.priceEtb > 0) || activePlans.find((p) => p.priceEtb > 0) || activePlans[0] || PLATFORM_PLANS[1];
+  const [selectedPlanId, setSelectedPlanId] = useState<string>(defaultSelected.id);
+  const selectedPlan = activePlans.find((p) => p.id === selectedPlanId) || defaultSelected;
   const [method, setMethod] = useState<PaymentMethod>('telebirr');
   const [reference, setReference] = useState('');
   const [receiptHash, setReceiptHash] = useState('');
@@ -43,17 +85,29 @@ export function PlansBilling({ lang, paymentProofs, onSubmitProof }: PlansBillin
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  if (!plansEnabled || activePlans.length === 0) {
+    return (
+      <div className="max-w-lg mx-auto my-12 bg-white rounded-2xl border border-mk-border p-8 text-center space-y-3">
+        <h1 className="text-xl font-bold text-mk-text">
+          {isAm ? 'እቅዶች ለጊዜው ተዘግተዋል' : 'Plans are Currently Inactive'}
+        </h1>
+        <p className="text-sm text-mk-muted leading-relaxed">
+          {isAm
+            ? 'የእቅዶች እና የክፍያ ፓኬጆች በአስተዳዳሪ ለጊዜው ዲአክቲቭ ተደርገዋል። ማስታወቂያዎችዎን በነፃ መለጠፍ ይችላሉ።'
+            : 'Subscription plans are currently deactivated by the administrator. You can continue using Maraki Gebeya with 0% commission.'}
+        </p>
+      </div>
+    );
+  }
+
   function getPlanMeta(plan: PlanOption) {
-    if (plan.id === 'plan-starter') {
-      return { name: ui.planStarterName, limit: ui.planStarterLimit, features: ui.planStarterFeatures };
-    }
-    if (plan.id === 'plan-pro') {
-      return { name: ui.planProName, limit: ui.planProLimit, features: ui.planProFeatures };
-    }
-    if (plan.id === 'plan-merchant') {
-      return { name: bs.planMerchantName, limit: bs.planMerchantLimit, features: bs.planMerchantFeatures };
-    }
-    return { name: bs.planEnterpriseName, limit: bs.planEnterpriseLimit, features: bs.planEnterpriseFeatures };
+    return {
+      name: isAm ? (plan.nameAm || plan.nameEn) : plan.nameEn,
+      limit: isAm ? (plan.listingLimitAm || plan.listingLimit) : plan.listingLimit,
+      features: isAm
+        ? (plan.featuresAm && plan.featuresAm.length > 0 ? plan.featuresAm : plan.features)
+        : plan.features,
+    };
   }
 
   async function handleReceiptFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -129,7 +183,7 @@ export function PlansBilling({ lang, paymentProofs, onSubmitProof }: PlansBillin
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch">
-        {PLATFORM_PLANS.map((plan) => {
+        {activePlans.map((plan) => {
           const isSelected = selectedPlan.id === plan.id;
           const meta = getPlanMeta(plan);
           return (
@@ -166,7 +220,7 @@ export function PlansBilling({ lang, paymentProofs, onSubmitProof }: PlansBillin
 
               <button
                 type="button"
-                onClick={() => setSelectedPlan(plan)}
+                onClick={() => setSelectedPlanId(plan.id)}
                 disabled={plan.priceEtb === 0}
                 className={`mt-6 w-full min-h-[42px] rounded-lg text-sm font-semibold transition-colors cursor-pointer disabled:cursor-default ${
                   plan.priceEtb === 0
@@ -191,10 +245,10 @@ export function PlansBilling({ lang, paymentProofs, onSubmitProof }: PlansBillin
           <div className="space-y-1">
             <h2 className="text-lg font-semibold text-mk-text">{ui.manualProofTitle}</h2>
             <p className="text-xs text-mk-muted">{ui.manualProofNote}</p>
-            <p className="text-[11px] text-mk-warn-text bg-mk-warn-bg rounded-lg px-3 py-1.5">
+            <p className="text-[11px] text-mk-warn-text bg-mk-warn-bg rounded-lg px-3 py-2 leading-relaxed">
               {isAm
-                ? 'ደረሰኝ መላክ ክፍያውን በራስ-ሰር አያጸድቅም። የአስተዳዳሪ ማረጋገጫ ሲጠናቀቅ ብቻ ፓኬጁ ይነቃል። (ቀጥታ Telebirr/CBE API ሲገናኝ ይታወቃል)'
-                : 'Uploading a screenshot never auto-activates a plan. Paid packages activate only after admin verification. Live bank APIs require official merchant credentials.'}
+                ? 'ክፍያው 100% በማንዋል ብቻ የሚረጋገጥ ነው። ኦንላይን/ራስ-ሰር ክፍያ የለም። በመረጡት ባንክ ወይም ቴሌብር ከላኩ በኋላ የማረጋገጫ ቁጥሩንና የደረሰኝ ፎቶውን ያቅርቡ — አስተዳዳሪ ካጸደቀ በኋላ ብቻ ፓኬጁ ይነቃል።'
+                : 'Payments are 100% manual only — there are no automated online or API payments. Transfer via your chosen Ethiopian bank or Telebirr, submit the reference and receipt screenshot, and your plan activates only after admin approval.'}
             </p>
           </div>
 
@@ -226,6 +280,10 @@ export function PlansBilling({ lang, paymentProofs, onSubmitProof }: PlansBillin
               </select>
             </div>
           </div>
+
+          <p className="text-xs text-mk-body bg-mk-bg border border-mk-border rounded-lg px-3 py-2 leading-relaxed">
+            {isAm ? MANUAL_INSTRUCTIONS[method].am : MANUAL_INSTRUCTIONS[method].en}
+          </p>
 
           <div>
             <label htmlFor="pay-ref" className="block text-xs font-medium text-mk-muted mb-1">

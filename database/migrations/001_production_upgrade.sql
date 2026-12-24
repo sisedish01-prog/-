@@ -141,6 +141,7 @@ INSERT INTO roles (slug, label) VALUES
   ('service_provider', 'Service Provider'),
   ('merchant', 'Merchant Shop'),
   ('employer', 'Employer'),
+  ('bookseller', 'Bookseller (Print Editions)'),
   ('logistics_operator', 'Logistics Operator')
 ON DUPLICATE KEY UPDATE label = VALUES(label);
 

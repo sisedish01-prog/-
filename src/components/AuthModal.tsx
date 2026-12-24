@@ -250,9 +250,10 @@ export function AuthModal({ lang, open, onClose, onAuthenticated }: AuthModalPro
                     >
                       <option value="buyer">{ui.roleBuyer}</option>
                       <option value="seller">{ui.roleSeller}</option>
-                      <option value="property_owner">{isAm ? 'የንብረት ባለቤት' : 'Property Owner'}</option>
+                      <option value="property_owner">{isAm ? 'የንብረት ባለቤት (አከራይ)' : 'Property Owner (Rental)'}</option>
                       <option value="service_provider">{ui.roleServiceProvider}</option>
                       <option value="employer">{ui.roleEmployer}</option>
+                      <option value="bookseller">{isAm ? 'መፅሃፍ ሻጭ (የታተመ)' : 'Bookseller (Print)'}</option>
                       <option value="logistics_operator">{ui.roleLogistics}</option>
                       <option value="merchant">{ui.roleMerchant}</option>
                       <option value="enterprise">{ui.roleEnterprise}</option>

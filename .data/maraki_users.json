@@ -1,0 +1,30 @@
+[
+  {
+    "id": "usr-admin-81540a66",
+    "name": "Sissy Teshome",
+    "email": "sisedish01@gmail.com",
+    "phone": "0922874924",
+    "role": "super_admin",
+    "verificationTier": "business_tin",
+    "marketingConsent": false,
+    "emailVerified": true,
+    "phoneVerified": false,
+    "createdAt": "2026-12-24T18:50:00.895Z",
+    "passwordHash": "6681ae3624f6f1a0aea7b35c7e78a1ca:914d58c2a681bd1e89a4da55dd98931872d3a2e736d8b9fe4d34ad29f0915e1c12c52b8404805c05d891a444e0bece825dc90ef2e9152d85b2ac8f8fadac2243",
+    "failedLogins": 0
+  },
+  {
+    "id": "usr-495f7e65-e06",
+    "name": "አበበ ኤሌክትሮኒክስ",
+    "email": "merchant-ui-check@maraki.test",
+    "phone": "0987654321",
+    "role": "merchant",
+    "verificationTier": "none",
+    "marketingConsent": false,
+    "emailVerified": false,
+    "phoneVerified": false,
+    "createdAt": "2026-12-24T19:38:02.486Z",
+    "passwordHash": "56738846611a004d02339f46401a3983:d46d89c5d045a32d59f511dfddd378ee958ab782464c02814d71686c4b968e964534bddfaaf40a78698cb0fa5023d9cb6031b6eaed4815193dabc7e9899a0d23",
+    "failedLogins": 0
+  }
+]

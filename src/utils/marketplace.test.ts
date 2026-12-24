@@ -174,3 +174,71 @@ test('CSV export helpers escape commas/quotes and mask personal identifiers', ()
   assert.equal(csvEscape('Bole, "Addis"'), '"Bole, ""Addis"""');
   assert.equal(maskIdentifierForExport('0911245678'), '09***78');
 });
+
+test('filterAndSortListings supports typed locationQuery for Amharic and custom locations', () => {
+  const seed = createInitialSeed();
+  const byAmharicLoc = filterAndSortListings(
+    seed.listings,
+    {
+      query: '',
+      listingType: 'all',
+      locationId: 'loc-custom',
+      locationQuery: 'ቦሌ',
+      condition: 'all',
+      verifiedOnly: false,
+      sortBy: 'newest',
+    },
+    seed.locations
+  );
+  assert.ok(byAmharicLoc.length >= 1);
+  assert.ok(byAmharicLoc.some((l) => l.locationId === 'loc-aa-bole'));
+
+  const customItem = {
+    ...seed.listings[0],
+    id: 'lst-custom-loc-test',
+    locationId: 'loc-custom',
+    locationLabel: 'ባህር ዳር · ቀበሌ 14',
+  };
+  const byCustom = filterAndSortListings(
+    [customItem, ...seed.listings],
+    {
+      query: '',
+      listingType: 'all',
+      locationId: 'loc-custom',
+      locationQuery: 'ቀበሌ 14',
+      condition: 'all',
+      verifiedOnly: false,
+      sortBy: 'newest',
+    },
+    seed.locations
+  );
+  assert.equal(byCustom.length, 1);
+  assert.equal(byCustom[0].id, 'lst-custom-loc-test');
+});
+
+test('filterAndSortListings finds listings by custom subcategoryLabel', () => {
+  const seed = createInitialSeed();
+  const customSub = {
+    ...seed.listings[0],
+    id: 'lst-custom-sub-test',
+    subcategoryId: 'sub-custom',
+    subcategoryLabel: 'የፀሐይ ኃይል ፓነል',
+    searchText: '',
+  };
+  const found = filterAndSortListings(
+    [customSub, ...seed.listings],
+    {
+      query: 'የፀሀይ ሃይል',
+      listingType: 'all',
+      locationId: 'all',
+      condition: 'all',
+      verifiedOnly: false,
+      sortBy: 'newest',
+    },
+    seed.locations
+  );
+  assert.equal(found.length, 1);
+  assert.equal(found[0].id, 'lst-custom-sub-test');
+});
+
+

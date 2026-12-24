@@ -1,0 +1,1580 @@
+{
+  "listings": [
+    {
+      "id": "lst-1042",
+      "listingCode": "MG-1042",
+      "userId": "usr-selam",
+      "seller": {
+        "id": "usr-selam",
+        "name": "Selamawit Bekele",
+        "phone": "+251911245678",
+        "role": "merchant",
+        "verificationTier": "business_tin",
+        "memberSince": "2024-03",
+        "responseRate": 96,
+        "rating": 4.9,
+        "reviewCount": 28,
+        "branchCount": 3,
+        "orgName": "Bole Nest Realty"
+      },
+      "categoryId": "cat-rentals",
+      "subcategoryId": "sub-apartments",
+      "listingType": "rentals",
+      "status": "active",
+      "title": "Modern 3-Bedroom Apartment in Bole Atlas",
+      "titleAm": "ዘመናዊ ባለ 3 መኝታ አፓርትመንት ቦሌ አትላስ",
+      "description": "Sunlit 165 sqm apartment near Atlas Hotel with private balcony, backup generator, reserved parking, 24/7 security, and water tank. Direct deal with property manager.",
+      "priceEtb": 95000,
+      "negotiable": true,
+      "locationId": "loc-aa-bole",
+      "locationLabel": "Addis Ababa · Bole",
+      "images": [
+        "/src/assets/images/listing_bole_apartment_1797771892787.jpg"
+      ],
+      "featured": true,
+      "boostedUntil": "2027-01-15",
+      "views": 482,
+      "leadsCount": 19,
+      "attributes": {
+        "billingPeriod": "monthly",
+        "depositEtb": 95000,
+        "bedrooms": 3,
+        "availabilityDate": "2027-01-01"
+      },
+      "riskSignals": [],
+      "expiresAt": "2027-02-20",
+      "createdAt": "2026-12-19T14:20:00Z",
+      "updatedAt": "2026-12-19T14:20:00Z",
+      "searchText": "mg 1042 modern 3 bedroom apartment in bole atlas ዘመናዊ ባለ 3 መኝታ አፓርትመንት ቦሌ አትላስ sunlit 165 sqm apartment near atlas hotel with private balcony backup generator reserved parking 24 7 security and water tank direct deal with property manager addis ababa bole selamawit bekele bole nest realty"
+    },
+    {
+      "id": "lst-1041",
+      "listingCode": "MG-1041",
+      "userId": "usr-dawit",
+      "seller": {
+        "id": "usr-dawit",
+        "name": "Dawit Tesfaye",
+        "phone": "+251912883344",
+        "role": "seller",
+        "verificationTier": "identity",
+        "memberSince": "2024-08",
+        "responseRate": 92,
+        "rating": 4.8,
+        "reviewCount": 14
+      },
+      "categoryId": "cat-sales",
+      "subcategoryId": "sub-vehicles",
+      "listingType": "sales",
+      "status": "active",
+      "title": "2020 Toyota Corolla SE — Low Mileage, Silver",
+      "titleAm": "ቶዮታ ኮሮላ 2020 ሞዴል — በጥሩ ሁኔታ ላይ",
+      "description": "Code 2 Addis plate, automatic transmission, 42,000 km driven, original factory paint, full service history available for inspection in Kazanchis.",
+      "priceEtb": 4850000,
+      "negotiable": true,
+      "locationId": "loc-aa-kazanchis",
+      "locationLabel": "Addis Ababa · Kazanchis",
+      "images": [
+        "/src/assets/images/listing_toyota_corolla_1797771893551.jpg"
+      ],
+      "featured": true,
+      "boostedUntil": "2027-01-12",
+      "views": 721,
+      "leadsCount": 31,
+      "attributes": {
+        "condition": "used",
+        "brand": "Toyota",
+        "model": "Corolla SE 2020",
+        "warranty": "Inspection welcome"
+      },
+      "riskSignals": [],
+      "expiresAt": "2027-02-18",
+      "createdAt": "2026-12-18T10:15:00Z",
+      "updatedAt": "2026-12-18T10:15:00Z",
+      "searchText": "mg 1041 2020 toyota corolla se low mileage silver ቶዮታ ኮሮላ 2020 ሞዴል በጥሩ ሁኔታ ላይ code 2 addis plate automatic transmission 42 000 km driven original factory paint full service history available for inspection in kazanchis addis ababa kazanchis toyota corolla se 2020 dawit tesfaye"
+    },
+    {
+      "id": "lst-1040",
+      "listingCode": "MG-1040",
+      "userId": "usr-yonas",
+      "seller": {
+        "id": "usr-yonas",
+        "name": "Yonas Alemayehu",
+        "phone": "+251913776611",
+        "role": "merchant",
+        "verificationTier": "business_tin",
+        "memberSince": "2023-11",
+        "responseRate": 98,
+        "rating": 4.9,
+        "reviewCount": 41,
+        "branchCount": 2,
+        "orgName": "Merkato Digital Hub"
+      },
+      "categoryId": "cat-sales",
+      "subcategoryId": "sub-electronics",
+      "listingType": "sales",
+      "status": "active",
+      "title": "MacBook Pro 14\" M3 (16GB / 512GB) + Warranty",
+      "titleAm": "ማክቡክ ፕሮ 14 ኢንች M3 — አዲስ የታሸገ",
+      "description": "Brand new sealed box with 1-year shop warranty. Available at Bole Medhanialem and Merkato branches. Same-day pickup and inspection.",
+      "priceEtb": 235000,
+      "negotiable": false,
+      "locationId": "loc-aa-merkato",
+      "locationLabel": "Addis Ababa · Merkato",
+      "images": [
+        "/src/assets/images/listing_macbook_pro_1797771893770.jpg"
+      ],
+      "featured": true,
+      "views": 394,
+      "leadsCount": 22,
+      "attributes": {
+        "condition": "new",
+        "brand": "Apple",
+        "model": "MacBook Pro M3 14\"",
+        "warranty": "12 Months Shop Warranty"
+      },
+      "riskSignals": [],
+      "expiresAt": "2027-02-15",
+      "createdAt": "2026-12-17T08:40:00Z",
+      "updatedAt": "2026-12-17T08:40:00Z",
+      "searchText": "mg 1040 macbook pro 14 m3 16gb 512gb warranty ማክቡክ ፕሮ 14 ኢንች m3 አዲስ የታሸገ brand new sealed box with 1 year shop warranty available at bole medhanialem and merkato branches same day pickup and inspection addis ababa merkato apple macbook pro m3 14 yonas alemayehu merkato digital hub"
+    },
+    {
+      "id": "lst-1039",
+      "listingCode": "MG-1039",
+      "userId": "usr-abebe",
+      "seller": {
+        "id": "usr-abebe",
+        "name": "Abebe Girma Freight",
+        "phone": "+251911654321",
+        "role": "logistics_operator",
+        "verificationTier": "business_tin",
+        "memberSince": "2023-06",
+        "responseRate": 95,
+        "rating": 4.7,
+        "reviewCount": 23,
+        "orgName": "EthioCorridor Logistics"
+      },
+      "categoryId": "cat-logistics",
+      "subcategoryId": "sub-freight",
+      "listingType": "logistics",
+      "status": "active",
+      "title": "Isuzu FSR 8-Ton Box Truck — Addis to Adama / Hawassa",
+      "titleAm": "አይሱዙ FSR ጭነት አገልግሎት — አዲስ አበባ እስከ ሀዋሳ",
+      "description": "Weatherproof enclosed cargo truck with GPS tracking and experienced driver. Daily departures for commercial goods, factory stock, and office relocation.",
+      "priceEtb": 18500,
+      "negotiable": true,
+      "locationId": "loc-or-adama",
+      "locationLabel": "Adama · Central",
+      "images": [
+        "/src/assets/images/listing_isuzu_freight_1797771893680.jpg"
+      ],
+      "featured": false,
+      "views": 215,
+      "leadsCount": 11,
+      "attributes": {
+        "originLocation": "Addis Ababa",
+        "destinationLocation": "Adama / Hawassa",
+        "vehicleType": "Isuzu FSR Box Truck",
+        "payloadKg": 8000
+      },
+      "riskSignals": [],
+      "expiresAt": "2027-02-12",
+      "createdAt": "2026-12-16T11:30:00Z",
+      "updatedAt": "2026-12-16T11:30:00Z",
+      "searchText": "mg 1039 isuzu fsr 8 ton box truck addis to adama hawassa አይሱዙ fsr ጭነት አገልግሎት አዲስ አበባ እስከ ሀዋሳ weatherproof enclosed cargo truck with gps tracking and experienced driver daily departures for commercial goods factory stock and office relocation adama central addis ababa adama hawassa isuzu fsr box truck abebe girma freight ethiocorridor logistics"
+    },
+    {
+      "id": "lst-1038",
+      "listingCode": "MG-1038",
+      "userId": "usr-tigist",
+      "seller": {
+        "id": "usr-tigist",
+        "name": "Tigist Haile",
+        "phone": "+251918442200",
+        "role": "seller",
+        "verificationTier": "phone",
+        "memberSince": "2025-01",
+        "responseRate": 89,
+        "rating": 4.8,
+        "reviewCount": 9
+      },
+      "categoryId": "cat-sales",
+      "subcategoryId": "sub-home",
+      "listingType": "sales",
+      "status": "active",
+      "title": "Handcrafted Ethiopian Jebena & Carved Rekebot Set",
+      "titleAm": "ባህላዊ የጀበና እና ረከቦት ሙሉ እቃ",
+      "description": "Complete traditional coffee ceremony set: polished clay jebena, 6 porcelain cini cups, carved wooden rekebot tray, and handwoven mat. Ideal gift or home centerpiece.",
+      "priceEtb": 14500,
+      "negotiable": true,
+      "locationId": "loc-aa-sarbet",
+      "locationLabel": "Addis Ababa · Sarbet",
+      "images": [
+        "/src/assets/images/listing_habesha_coffee_1797771892559.jpg"
+      ],
+      "featured": false,
+      "views": 168,
+      "leadsCount": 8,
+      "attributes": {
+        "condition": "new",
+        "brand": "Handmade Artisan",
+        "model": "Full 10-Piece Set",
+        "warranty": "Exchange if cracked on pickup"
+      },
+      "riskSignals": [],
+      "expiresAt": "2027-02-10",
+      "createdAt": "2026-12-15T16:10:00Z",
+      "updatedAt": "2026-12-15T16:10:00Z",
+      "searchText": "mg 1038 handcrafted ethiopian jebena carved rekebot set ባህላዊ የጀበና እና ረከቦት ሙሉ እቃ complete traditional coffee ceremony set polished clay jebena 6 porcelain cini cups carved wooden rekebot tray and handwoven mat ideal gift or home centerpiece addis ababa sarbet handmade artisan full 10 piece set tigist haile"
+    },
+    {
+      "id": "lst-1037",
+      "listingCode": "MG-1037",
+      "userId": "usr-kaleb",
+      "seller": {
+        "id": "usr-kaleb",
+        "name": "Kaleb Solomon",
+        "phone": "+251914559900",
+        "role": "employer",
+        "verificationTier": "business_tin",
+        "memberSince": "2024-02",
+        "responseRate": 94,
+        "rating": 4.6,
+        "reviewCount": 7,
+        "orgName": "Sheger Tech Systems"
+      },
+      "categoryId": "cat-jobs",
+      "subcategoryId": "sub-it",
+      "listingType": "jobs",
+      "status": "active",
+      "title": "Senior Accountant & Tax Compliance Officer",
+      "titleAm": "ከፍተኛ የሂሳብ ባለሙያ (Senior Accountant)",
+      "description": "Full-time role at our CMC headquarters. Requirements: BA in Accounting, 4+ years Peachtree/IFRS experience, ERCA tax filing proficiency. Send CV via in-app message.",
+      "priceEtb": 48000,
+      "negotiable": false,
+      "locationId": "loc-aa-cmc",
+      "locationLabel": "Addis Ababa · CMC",
+      "images": [],
+      "featured": false,
+      "views": 312,
+      "leadsCount": 27,
+      "attributes": {
+        "salaryMin": 42000,
+        "salaryMax": 55000,
+        "employmentType": "full_time",
+        "deadline": "2027-01-25",
+        "applicationMethod": "in_app"
+      },
+      "riskSignals": [],
+      "expiresAt": "2027-01-25",
+      "createdAt": "2026-12-14T09:00:00Z",
+      "updatedAt": "2026-12-14T09:00:00Z",
+      "searchText": "mg 1037 senior accountant tax compliance officer ከፍተኛ የሂሳብ ባለሙያ senior accountant full time role at our cmc headquarters requirements ba in accounting 4 years peachtree ifrs experience erca tax filing proficiency send cv via in app message addis ababa cmc kaleb solomon sheger tech systems"
+    },
+    {
+      "id": "lst-1036",
+      "listingCode": "MG-1036",
+      "userId": "usr-hana",
+      "seller": {
+        "id": "usr-hana",
+        "name": "Hana Mekonnen",
+        "phone": "+251922334455",
+        "role": "service_provider",
+        "verificationTier": "identity",
+        "memberSince": "2024-05",
+        "responseRate": 97,
+        "rating": 5,
+        "reviewCount": 16
+      },
+      "categoryId": "cat-services",
+      "subcategoryId": "sub-tech-repair",
+      "listingType": "services",
+      "status": "active",
+      "title": "Solar Inverter & Home Backup Power Installation",
+      "titleAm": "የሶላር እና ኢንቨርተር ተከላ እና ጥገና አገልግሎት",
+      "description": "Certified electrical technician offering neat home and office solar backup systems, lithium battery setup, and fault troubleshooting across Addis Ababa and Adama.",
+      "priceEtb": 6500,
+      "negotiable": true,
+      "locationId": "loc-aa-bole",
+      "locationLabel": "Addis Ababa · Bole",
+      "images": [],
+      "featured": false,
+      "views": 149,
+      "leadsCount": 12,
+      "attributes": {
+        "serviceArea": "Addis Ababa & Adama",
+        "pricingType": "quote",
+        "experienceYears": 7
+      },
+      "riskSignals": [],
+      "expiresAt": "2027-02-05",
+      "createdAt": "2026-12-13T12:45:00Z",
+      "updatedAt": "2026-12-13T12:45:00Z",
+      "searchText": "mg 1036 solar inverter home backup power installation የሶላር እና ኢንቨርተር ተከላ እና ጥገና አገልግሎት certified electrical technician offering neat home and office solar backup systems lithium battery setup and fault troubleshooting across addis ababa and adama addis ababa bole hana mekonnen"
+    },
+    {
+      "id": "lst-1035",
+      "listingCode": "MG-1035",
+      "userId": "usr-biniyam",
+      "seller": {
+        "id": "usr-biniyam",
+        "name": "Biniyam Tadesse",
+        "phone": "+251916778899",
+        "role": "service_provider",
+        "verificationTier": "phone",
+        "memberSince": "2024-11",
+        "responseRate": 88,
+        "rating": 4.5,
+        "reviewCount": 6
+      },
+      "categoryId": "cat-rentals",
+      "subcategoryId": "sub-commercial",
+      "listingType": "rentals",
+      "status": "active",
+      "title": "Ground Floor Retail Shop — Hawassa Tabor Main Road",
+      "titleAm": "ለሱቅ እና ቢሮ የሚሆን ምድር ቤት — ሀዋሳ ታቦር",
+      "description": "48 sqm street-facing commercial space with high foot traffic, ceramic tiles, rolling shutter, and three-phase power ready for pharmacy, boutique, or cafe.",
+      "priceEtb": 28000,
+      "negotiable": true,
+      "locationId": "loc-si-hawassa",
+      "locationLabel": "Hawassa · Tabor",
+      "images": [],
+      "featured": false,
+      "views": 104,
+      "leadsCount": 5,
+      "attributes": {
+        "billingPeriod": "monthly",
+        "depositEtb": 56000,
+        "availabilityDate": "2027-01-10"
+      },
+      "riskSignals": [],
+      "expiresAt": "2027-02-01",
+      "createdAt": "2026-12-12T07:50:00Z",
+      "updatedAt": "2026-12-12T07:50:00Z",
+      "searchText": "mg 1035 ground floor retail shop hawassa tabor main road ለሱቅ እና ቢሮ የሚሆን ምድር ቤት ሀዋሳ ታቦር 48 sqm street facing commercial space with high foot traffic ceramic tiles rolling shutter and three phase power ready for pharmacy boutique or cafe hawassa tabor biniyam tadesse"
+    },
+    {
+      "id": "lst-1034",
+      "listingCode": "MG-1034",
+      "userId": "usr-auto-check",
+      "seller": {
+        "id": "usr-auto-check",
+        "name": "Elias Mekonnen",
+        "phone": "+251911654321",
+        "role": "service_provider",
+        "verificationTier": "identity",
+        "memberSince": "2024-06",
+        "responseRate": 97,
+        "rating": 4.9,
+        "reviewCount": 41,
+        "orgName": "Addis AutoCheck"
+      },
+      "categoryId": "cat-services",
+      "subcategoryId": "sub-auto-care",
+      "listingType": "services",
+      "status": "active",
+      "title": "Pre-Purchase Car Inspection & Mobile Mechanic",
+      "titleAm": "መኪና ከመግዛት በፊት ምርመራ እና ተንቀሳቃሽ መካኒክ",
+      "description": "OBD-II computerized diagnostics, engine compression test, chassis & accident check, and paint thickness reading anywhere in Addis Ababa before you buy a used car.",
+      "priceEtb": 2500,
+      "negotiable": false,
+      "locationId": "loc-aa-kazanchis",
+      "locationLabel": "Addis Ababa · Kazanchis",
+      "images": [],
+      "featured": true,
+      "views": 318,
+      "leadsCount": 29,
+      "attributes": {
+        "serviceArea": "All Addis Ababa sub-cities",
+        "pricingType": "fixed",
+        "experienceYears": 9
+      },
+      "riskSignals": [],
+      "expiresAt": "2027-02-22",
+      "createdAt": "2026-12-19T08:15:00Z",
+      "updatedAt": "2026-12-19T08:15:00Z",
+      "searchText": "mg 1034 pre purchase car inspection mobile mechanic መኪና ከመግዛት በፊት ምርመራ እና ተንቀሳቃሽ መካኒክ obd ii computerized diagnostics engine compression test chassis accident check and paint thickness reading anywhere in addis ababa before you buy a used car addis ababa kazanchis elias mekonnen addis autocheck"
+    },
+    {
+      "id": "lst-1033",
+      "listingCode": "MG-1033",
+      "userId": "usr-clean-home",
+      "seller": {
+        "id": "usr-clean-home",
+        "name": "Rahel Getachew",
+        "phone": "+251912334455",
+        "role": "service_provider",
+        "verificationTier": "business_tin",
+        "memberSince": "2024-02",
+        "responseRate": 95,
+        "rating": 4.8,
+        "reviewCount": 33,
+        "orgName": "Bole Sparkle Home Care"
+      },
+      "categoryId": "cat-services",
+      "subcategoryId": "sub-home-care",
+      "listingType": "services",
+      "status": "active",
+      "title": "Deep House & Office Cleaning + Plumbing Handyman",
+      "titleAm": "የቤትና ቢሮ ጽዳት፣ ቧንቧኛ እና ኤሌክትሪሻን አገልግሎት",
+      "description": "Trained teams for sofa & carpet steam cleaning, post-construction deep clean, plus on-call plumbing leak repair and breaker/socket installation. Same-day booking available.",
+      "priceEtb": 1800,
+      "negotiable": true,
+      "locationId": "loc-aa-cmc",
+      "locationLabel": "Addis Ababa · CMC",
+      "images": [],
+      "featured": false,
+      "views": 204,
+      "leadsCount": 19,
+      "attributes": {
+        "serviceArea": "Bole, CMC, Yeka, Sarbet",
+        "pricingType": "quote",
+        "experienceYears": 5
+      },
+      "riskSignals": [],
+      "expiresAt": "2027-02-20",
+      "createdAt": "2026-12-18T11:20:00Z",
+      "updatedAt": "2026-12-18T11:20:00Z",
+      "searchText": "mg 1033 deep house office cleaning plumbing handyman የቤትና ቢሮ ጽዳት ቧንቧኛ እና ኤሌክትሪሻን አገልግሎት trained teams for sofa carpet steam cleaning post construction deep clean plus on call plumbing leak repair and breaker socket installation same day booking available addis ababa cmc rahel getachew bole sparkle home care"
+    },
+    {
+      "id": "lst-1032",
+      "listingCode": "MG-1032",
+      "userId": "usr-events-pro",
+      "seller": {
+        "id": "usr-events-pro",
+        "name": "Henok Solomon",
+        "phone": "+251911887766",
+        "role": "service_provider",
+        "verificationTier": "identity",
+        "memberSince": "2023-10",
+        "responseRate": 94,
+        "rating": 4.9,
+        "reviewCount": 24,
+        "orgName": "Sheger Lens Events"
+      },
+      "categoryId": "cat-services",
+      "subcategoryId": "sub-events",
+      "listingType": "services",
+      "status": "active",
+      "title": "Wedding Photography, 4K Video & Drone Coverage",
+      "titleAm": "የሠርግና ዝግጅት ፎቶ፣ 4K ቪዲዮ እና ድሮን ቀረጻ",
+      "description": "Full-day wedding, Melse, engagement, and corporate event coverage with 2 cameras, drone aerial shots, edited highlight film, and printed photo album.",
+      "priceEtb": 25000,
+      "negotiable": true,
+      "locationId": "loc-aa-sarbet",
+      "locationLabel": "Addis Ababa · Sarbet",
+      "images": [],
+      "featured": true,
+      "views": 276,
+      "leadsCount": 21,
+      "attributes": {
+        "serviceArea": "Addis Ababa, Hawassa, Adama",
+        "pricingType": "quote",
+        "experienceYears": 6
+      },
+      "riskSignals": [],
+      "expiresAt": "2027-02-19",
+      "createdAt": "2026-12-17T14:00:00Z",
+      "updatedAt": "2026-12-17T14:00:00Z",
+      "searchText": "mg 1032 wedding photography 4k video drone coverage የሰርግና ዝግጅት ፎቶ 4k ቪዲዮ እና ድሮን ቀረጻ full day wedding melse engagement and corporate event coverage with 2 cameras drone aerial shots edited highlight film and printed photo album addis ababa sarbet henok solomon sheger lens events"
+    },
+    {
+      "id": "lst-1031",
+      "listingCode": "MG-1031",
+      "userId": "usr-cctv-net",
+      "seller": {
+        "id": "usr-cctv-net",
+        "name": "Natnael Kassahun",
+        "phone": "+251913998811",
+        "role": "service_provider",
+        "verificationTier": "business_tin",
+        "memberSince": "2024-04",
+        "responseRate": 92,
+        "rating": 4.7,
+        "reviewCount": 18,
+        "orgName": "EthioGuard Security & IT"
+      },
+      "categoryId": "cat-services",
+      "subcategoryId": "sub-construction",
+      "listingType": "services",
+      "status": "active",
+      "title": "CCTV Camera, Alarm & Office Wi-Fi Network Setup",
+      "titleAm": "CCTV ካሜራ ተከላ፣ አላርም እና የቢሮ Wi-Fi ዝርጋታ",
+      "description": "Clean installation of 4–16 HD IP cameras with phone live viewing, biometric door access, structured CAT6 cabling, and enterprise Wi-Fi coverage for shops, villas, and warehouses.",
+      "priceEtb": 8500,
+      "negotiable": true,
+      "locationId": "loc-aa-merkato",
+      "locationLabel": "Addis Ababa · Merkato",
+      "images": [],
+      "featured": false,
+      "views": 192,
+      "leadsCount": 15,
+      "attributes": {
+        "serviceArea": "Addis Ababa & surrounding Oromia",
+        "pricingType": "fixed",
+        "experienceYears": 8
+      },
+      "riskSignals": [],
+      "expiresAt": "2027-02-16",
+      "createdAt": "2026-12-16T09:40:00Z",
+      "updatedAt": "2026-12-16T09:40:00Z",
+      "searchText": "mg 1031 cctv camera alarm office wi fi network setup cctv ካሜራ ተከላ አላርም እና የቢሮ wi fi ዝርጋታ clean installation of 4 16 hd ip cameras with phone live viewing biometric door access structured cat6 cabling and enterprise wi fi coverage for shops villas and warehouses addis ababa merkato natnael kassahun ethioguard security it"
+    },
+    {
+      "id": "lst-1030",
+      "listingCode": "MG-1030",
+      "userId": "usr-tax-advisory",
+      "seller": {
+        "id": "usr-tax-advisory",
+        "name": "Meron Assefa",
+        "phone": "+251911445599",
+        "role": "service_provider",
+        "verificationTier": "business_tin",
+        "memberSince": "2023-08",
+        "responseRate": 99,
+        "rating": 5,
+        "reviewCount": 27,
+        "orgName": "Zemen Tax & Legal Advisory"
+      },
+      "categoryId": "cat-services",
+      "subcategoryId": "sub-legal-finance",
+      "listingType": "services",
+      "status": "active",
+      "title": "Tax Compliance, Trade License & Contract Review",
+      "titleAm": "የግብር/ሂሳብ ማወራረድ፣ የንግድ ፈቃድ እና የውል ምክር",
+      "description": "Authorized accountant & legal advisor helping SMEs with VAT/TOT filing, annual IFRS financial statements, business license renewal, and Amharic/English contract drafting.",
+      "priceEtb": 5000,
+      "negotiable": true,
+      "locationId": "loc-aa-kazanchis",
+      "locationLabel": "Addis Ababa · Kazanchis",
+      "images": [],
+      "featured": false,
+      "views": 164,
+      "leadsCount": 14,
+      "attributes": {
+        "serviceArea": "Addis Ababa (Remote nationwide)",
+        "pricingType": "quote",
+        "experienceYears": 11
+      },
+      "riskSignals": [],
+      "expiresAt": "2027-02-14",
+      "createdAt": "2026-12-15T10:10:00Z",
+      "updatedAt": "2026-12-15T10:10:00Z",
+      "searchText": "mg 1030 tax compliance trade license contract review የግብር ሂሳብ ማወራረድ የንግድ ፈቃድ እና የውል ምክር authorized accountant legal advisor helping smes with vat tot filing annual ifrs financial statements business license renewal and amharic english contract drafting addis ababa kazanchis meron assefa zemen tax legal advisory"
+    },
+    {
+      "id": "lst-1029",
+      "listingCode": "MG-1029",
+      "userId": "usr-bookshop-bole",
+      "seller": {
+        "id": "usr-bookshop-bole",
+        "name": "Dawit Bekele",
+        "phone": "+251911552211",
+        "role": "merchant",
+        "verificationTier": "business_tin",
+        "memberSince": "2024-02",
+        "responseRate": 97,
+        "rating": 4.9,
+        "reviewCount": 41,
+        "branchCount": 2,
+        "orgName": "Tsehay Bookshop (Addis & Piassa)"
+      },
+      "categoryId": "cat-books",
+      "subcategoryId": "sub-book-literature",
+      "listingType": "books",
+      "status": "active",
+      "title": "Fikir Eske Mekabir — Hardcover Printed Edition",
+      "titleAm": "ፍቅር እስከ መቃብር — ጠንካራ ሽፋን የታተመ መፅሃፍ",
+      "description": "Authentic printed hardcover edition of the classic Ethiopian novel by Haddis Alemayehu. Clean crisp paper pages, physical book pickup at Piassa or Bole shop.",
+      "priceEtb": 650,
+      "negotiable": false,
+      "locationId": "loc-aa-bole",
+      "locationLabel": "Addis Ababa · Bole",
+      "images": [],
+      "featured": true,
+      "boostedUntil": "2027-01-20",
+      "views": 284,
+      "leadsCount": 26,
+      "attributes": {
+        "condition": "new",
+        "author": "Haddis Alemayehu",
+        "publisher": "Mega Publishing",
+        "bookLanguage": "Amharic",
+        "binding": "hardcover",
+        "publishYear": 2024,
+        "pages": 556
+      },
+      "riskSignals": [],
+      "expiresAt": "2027-02-22",
+      "createdAt": "2026-12-20T09:00:00Z",
+      "updatedAt": "2026-12-20T09:00:00Z",
+      "searchText": "mg 1029 fikir eske mekabir hardcover printed edition ፍቅር እስከ መቃብር ጠንካራ ሽፋን የታተመ መጽሃፍ authentic printed hardcover edition of the classic ethiopian novel by haddis alemayehu clean crisp paper pages physical book pickup at piassa or bole shop addis ababa bole haddis alemayehu mega publishing amharic dawit bekele tsehay bookshop addis piassa"
+    },
+    {
+      "id": "lst-1028",
+      "listingCode": "MG-1028",
+      "userId": "usr-bookshop-bole",
+      "seller": {
+        "id": "usr-bookshop-bole",
+        "name": "Dawit Bekele",
+        "phone": "+251911552211",
+        "role": "merchant",
+        "verificationTier": "business_tin",
+        "memberSince": "2024-02",
+        "responseRate": 97,
+        "rating": 4.9,
+        "reviewCount": 41,
+        "branchCount": 2,
+        "orgName": "Tsehay Bookshop (Addis & Piassa)"
+      },
+      "categoryId": "cat-books",
+      "subcategoryId": "sub-book-academic",
+      "listingType": "books",
+      "status": "active",
+      "title": "Ethiopian Tax & Financial Accounting Textbook (Printed)",
+      "titleAm": "የኢትዮጵያ ግብር እና ፋይናንስ ሂሳብ መማሪያ መፅሃፍ (የታተመ)",
+      "description": "Physical printed university textbook covering IFRS, VAT, TOT, and profit tax declarations for Ethiopian accounting students and practitioners. Zero highlights or torn pages.",
+      "priceEtb": 950,
+      "negotiable": true,
+      "locationId": "loc-aa-kazanchis",
+      "locationLabel": "Addis Ababa · Kazanchis",
+      "images": [],
+      "featured": false,
+      "views": 176,
+      "leadsCount": 18,
+      "attributes": {
+        "condition": "like_new",
+        "author": "Dr. Tesfaye Haile",
+        "publisher": "Addis Ababa University Press",
+        "bookLanguage": "English",
+        "binding": "paperback",
+        "isbn": "978-99944-3-102-8",
+        "publishYear": 2025,
+        "pages": 412
+      },
+      "riskSignals": [],
+      "expiresAt": "2027-02-21",
+      "createdAt": "2026-12-19T14:20:00Z",
+      "updatedAt": "2026-12-19T14:20:00Z",
+      "searchText": "mg 1028 ethiopian tax financial accounting textbook printed የኢትዮጵያ ግብር እና ፋይናንስ ሂሳብ መማሪያ መጽሃፍ የታተመ physical printed university textbook covering ifrs vat tot and profit tax declarations for ethiopian accounting students and practitioners zero highlights or torn pages addis ababa kazanchis dr tesfaye haile addis ababa university press 978 99944 3 102 8 english dawit bekele tsehay bookshop addis piassa"
+    },
+    {
+      "id": "lst-1027",
+      "listingCode": "MG-1027",
+      "userId": "usr-book-selam",
+      "seller": {
+        "id": "usr-book-selam",
+        "name": "Selamawit Girma",
+        "phone": "+251922334455",
+        "role": "seller",
+        "verificationTier": "identity",
+        "memberSince": "2024-07",
+        "responseRate": 93,
+        "rating": 4.8,
+        "reviewCount": 19
+      },
+      "categoryId": "cat-books",
+      "subcategoryId": "sub-book-dictionary",
+      "listingType": "books",
+      "status": "active",
+      "title": "Afaan Oromo – Amharic – English Illustrated Dictionary (Print)",
+      "titleAm": "ኦሮምኛ – አማርኛ – እንግሊዝኛ ስዕላዊ መዝገበ ቃላት (የታተመ)",
+      "description": "Sturdy hardcover trilingual printed dictionary with over 18,000 everyday words and color illustrations. Ideal for families, schools, and language learners.",
+      "priceEtb": 1250,
+      "negotiable": true,
+      "locationId": "loc-or-adama",
+      "locationLabel": "Adama · Central",
+      "images": [],
+      "featured": false,
+      "views": 138,
+      "leadsCount": 11,
+      "attributes": {
+        "condition": "new",
+        "author": "Oromia Language Committee",
+        "publisher": "Aster Nega Publishing",
+        "bookLanguage": "Afaan Oromo / Amharic / English",
+        "binding": "hardcover",
+        "publishYear": 2025,
+        "pages": 640
+      },
+      "riskSignals": [],
+      "expiresAt": "2027-02-19",
+      "createdAt": "2026-12-18T11:30:00Z",
+      "updatedAt": "2026-12-18T11:30:00Z",
+      "searchText": "mg 1027 afaan oromo amharic english illustrated dictionary print ኦሮምኛ አማርኛ እንግሊዝኛ ስእላዊ መዝገበ ቃላት የታተመ sturdy hardcover trilingual printed dictionary with over 18 000 everyday words and color illustrations ideal for families schools and language learners adama central oromia language committee aster nega publishing afaan oromo amharic english selamawit girma"
+    },
+    {
+      "id": "lst-1026",
+      "listingCode": "MG-1026",
+      "userId": "usr-bookshop-bole",
+      "seller": {
+        "id": "usr-bookshop-bole",
+        "name": "Dawit Bekele",
+        "phone": "+251911552211",
+        "role": "merchant",
+        "verificationTier": "business_tin",
+        "memberSince": "2024-02",
+        "responseRate": 97,
+        "rating": 4.9,
+        "reviewCount": 41,
+        "branchCount": 2,
+        "orgName": "Tsehay Bookshop (Addis & Piassa)"
+      },
+      "categoryId": "cat-books",
+      "subcategoryId": "sub-book-children",
+      "listingType": "books",
+      "status": "active",
+      "title": "Ethiopian Folk Tales for Children (5-Book Printed Set)",
+      "titleAm": "የኢትዮጵያ የልጆች ተረት መፅሃፍት (ባለ 5 ጥራዝ የታተመ)",
+      "description": "Set of 5 glossy printed paperback children’s storybooks with vivid Ethiopian artwork. Physical print bundle — ready for gift delivery in Addis Ababa.",
+      "priceEtb": 780,
+      "negotiable": false,
+      "locationId": "loc-aa-cmc",
+      "locationLabel": "Addis Ababa · CMC",
+      "images": [],
+      "featured": false,
+      "views": 151,
+      "leadsCount": 16,
+      "attributes": {
+        "condition": "new",
+        "author": "Hirut Kebede",
+        "publisher": "Kuraz Kids Press",
+        "bookLanguage": "Amharic",
+        "binding": "paperback",
+        "publishYear": 2026,
+        "pages": 180
+      },
+      "riskSignals": [],
+      "expiresAt": "2027-02-18",
+      "createdAt": "2026-12-17T15:00:00Z",
+      "updatedAt": "2026-12-17T15:00:00Z",
+      "searchText": "mg 1026 ethiopian folk tales for children 5 book printed set የኢትዮጵያ የልጆች ተረት መጽሃፍት ባለ 5 ጥራዝ የታተመ set of 5 glossy printed paperback children s storybooks with vivid ethiopian artwork physical print bundle ready for gift delivery in addis ababa addis ababa cmc hirut kebede kuraz kids press amharic dawit bekele tsehay bookshop addis piassa"
+    },
+    {
+      "id": "lst-1025",
+      "listingCode": "MG-1025",
+      "userId": "usr-ent-midhaks",
+      "seller": {
+        "id": "usr-ent-midhaks",
+        "name": "Abebe Tsegaye",
+        "phone": "+251911880011",
+        "role": "enterprise",
+        "verificationTier": "business_tin",
+        "memberSince": "2022-05",
+        "responseRate": 98,
+        "rating": 4.9,
+        "reviewCount": 64,
+        "branchCount": 3,
+        "orgName": "Midhaks Enterprise Group"
+      },
+      "categoryId": "cat-sales",
+      "subcategoryId": "sub-electronics",
+      "listingType": "sales",
+      "status": "active",
+      "title": "Corporate Office Laptops & Wi-Fi 6 Fleet Supply (Bulk)",
+      "titleAm": "ለድርጅቶች የሚሆን የላፕቶፕ እና Wi-Fi 6 እቃዎች አቅርቦት (በጅምላ)",
+      "description": "Verified multi-branch IT enterprise supplying sealed laptops, routers, and UPS backup systems with official VAT receipt and warranty across Bole, Merkato, and Hawassa branches.",
+      "priceEtb": 145000,
+      "negotiable": true,
+      "locationId": "loc-aa-bole",
+      "locationLabel": "Addis Ababa · Bole",
+      "images": [
+        "/src/assets/images/listing_macbook_pro_1797771893770.jpg"
+      ],
+      "featured": true,
+      "boostedUntil": "2027-01-25",
+      "views": 418,
+      "leadsCount": 29,
+      "attributes": {
+        "condition": "new",
+        "brand": "Dell / Apple / TP-Link",
+        "warranty": "18-month official enterprise warranty"
+      },
+      "riskSignals": [],
+      "expiresAt": "2027-02-25",
+      "createdAt": "2026-12-20T08:00:00Z",
+      "updatedAt": "2026-12-20T08:00:00Z",
+      "searchText": "mg 1025 corporate office laptops wi fi 6 fleet supply bulk ለድርጅቶች የሚሆን የላፕቶፕ እና wi fi 6 እቃዎች አቅርቦት በጅምላ verified multi branch it enterprise supplying sealed laptops routers and ups backup systems with official vat receipt and warranty across bole merkato and hawassa branches addis ababa bole dell apple tp link abebe tsegaye midhaks enterprise group"
+    },
+    {
+      "id": "lst-1024",
+      "listingCode": "MG-1024",
+      "userId": "usr-ent-abyssinia",
+      "seller": {
+        "id": "usr-ent-abyssinia",
+        "name": "Mekonnen Worku",
+        "phone": "+251911990022",
+        "role": "enterprise",
+        "verificationTier": "business_tin",
+        "memberSince": "2021-11",
+        "responseRate": 96,
+        "rating": 4.8,
+        "reviewCount": 52,
+        "branchCount": 4,
+        "orgName": "Abyssinia Fleet & Logistics PLC"
+      },
+      "categoryId": "cat-logistics",
+      "subcategoryId": "sub-freight",
+      "listingType": "logistics",
+      "status": "active",
+      "title": "Nationwide Fleet Cargo & Cold-Chain Distribution Contracts",
+      "titleAm": "ሀገር አቀፍ የጭነት እና የማቀዝቀዣ ትራንስፖርት ውል (ድርጅት)",
+      "description": "Licensed logistics enterprise operating 22 insured trucks across Addis Ababa, Adama, Hawassa, Bahir Dar, Dire Dawa, and Mekelle with GPS tracking and VAT invoicing.",
+      "priceEtb": 42000,
+      "negotiable": true,
+      "locationId": "loc-aa-merkato",
+      "locationLabel": "Addis Ababa · Merkato",
+      "images": [
+        "/src/assets/images/listing_isuzu_freight_1797771893680.jpg"
+      ],
+      "featured": false,
+      "views": 305,
+      "leadsCount": 24,
+      "attributes": {
+        "originLocation": "Addis Ababa (All Hubs)",
+        "destinationLocation": "Adama · Hawassa · Bahir Dar · Mekelle",
+        "vehicleType": "Insured Fleet & Cold-Chain Trucks",
+        "payloadKg": 12000
+      },
+      "riskSignals": [],
+      "expiresAt": "2027-02-24",
+      "createdAt": "2026-12-19T12:15:00Z",
+      "updatedAt": "2026-12-19T12:15:00Z",
+      "searchText": "mg 1024 nationwide fleet cargo cold chain distribution contracts ሀገር አቀፍ የጭነት እና የማቀዝቀዣ ትራንስፖርት ውል ድርጅት licensed logistics enterprise operating 22 insured trucks across addis ababa adama hawassa bahir dar dire dawa and mekelle with gps tracking and vat invoicing addis ababa merkato addis ababa all hubs adama hawassa bahir dar mekelle insured fleet cold chain trucks mekonnen worku abyssinia fleet logistics plc"
+    }
+  ],
+  "messages": [
+    {
+      "id": "msg-1",
+      "listingId": "lst-1042",
+      "listingTitle": "Modern 3-Bedroom Apartment in Bole Atlas",
+      "senderName": "Mekdes Alemu",
+      "senderRole": "buyer",
+      "body": "Hello, is the apartment still available for viewing tomorrow morning around 10:00 AM?",
+      "channel": "in_app",
+      "createdAt": "2026-12-19T16:05:00Z"
+    },
+    {
+      "id": "msg-2",
+      "listingId": "lst-1042",
+      "listingTitle": "Modern 3-Bedroom Apartment in Bole Atlas",
+      "senderName": "Selamawit Bekele",
+      "senderRole": "seller",
+      "body": "Yes! Tomorrow at 10:00 AM works well. Please call when you arrive near Atlas junction.",
+      "channel": "in_app",
+      "createdAt": "2026-12-19T16:18:00Z"
+    }
+  ],
+  "reviews": [
+    {
+      "id": "rev-1",
+      "listingId": "lst-1042",
+      "authorName": "Brook Assefa",
+      "rating": 5,
+      "comment": "Accurate photos and transparent contract terms. Quick communication with the manager.",
+      "sellerReply": "Thank you for visiting Bole Nest Realty.",
+      "createdAt": "2026-12-10T09:15:00Z"
+    },
+    {
+      "id": "rev-2",
+      "listingId": "lst-1040",
+      "authorName": "Saron Desta",
+      "rating": 5,
+      "comment": "Sealed unit verified serial number right at the shop. Smooth experience.",
+      "createdAt": "2026-12-11T15:30:00Z"
+    }
+  ],
+  "paymentProofs": [
+    {
+      "id": "pay-201",
+      "userId": "usr-yonas",
+      "userName": "Yonas Alemayehu",
+      "planName": "Merchant & Enterprise",
+      "amountEtb": 3200,
+      "paymentMethod": "telebirr",
+      "transactionReference": "TB-984120334",
+      "receiptHashSha256": "8f3c21b04a7d992e15a6c7098de3b2f45c67e812a4b9c0d1f2e3a4b5c6d7e8f9",
+      "duplicateRefFlag": false,
+      "duplicateHashFlag": false,
+      "status": "pending",
+      "submittedAt": "2026-12-19T11:20:00Z"
+    },
+    {
+      "id": "pay-202",
+      "userId": "usr-dawit",
+      "userName": "Dawit Tesfaye",
+      "planName": "Pro Seller",
+      "amountEtb": 950,
+      "paymentMethod": "telebirr",
+      "transactionReference": "TB-984120334",
+      "receiptHashSha256": "8f3c21b04a7d992e15a6c7098de3b2f45c67e812a4b9c0d1f2e3a4b5c6d7e8f9",
+      "duplicateRefFlag": true,
+      "duplicateHashFlag": true,
+      "status": "pending",
+      "submittedAt": "2026-12-19T12:45:00Z"
+    },
+    {
+      "id": "pay-200",
+      "userId": "usr-selam",
+      "userName": "Selamawit Bekele",
+      "planName": "Pro Seller",
+      "amountEtb": 950,
+      "paymentMethod": "cbe",
+      "transactionReference": "FT26352KLM98",
+      "receiptHashSha256": "1a2b3c4d5e6f77889900aabbccddeeff00112233445566778899aabbccddeeff",
+      "duplicateRefFlag": false,
+      "duplicateHashFlag": false,
+      "status": "approved",
+      "reason": "Verified against CBE statement",
+      "reviewedBy": "Admin · Nahom",
+      "submittedAt": "2026-12-15T08:10:00Z",
+      "reviewedAt": "2026-12-15T09:00:00Z"
+    }
+  ],
+  "verifications": [
+    {
+      "id": "ver-1",
+      "userId": "usr-tigist",
+      "userName": "Tigist Haile",
+      "phone": "+251918442200",
+      "requestedTier": "identity",
+      "documentLabel": "National ID (Fayda) — stored privately",
+      "status": "pending",
+      "submittedAt": "2026-12-19T09:30:00Z"
+    },
+    {
+      "id": "ver-2",
+      "userId": "usr-biniyam",
+      "userName": "Biniyam Tadesse",
+      "phone": "+251916778899",
+      "requestedTier": "business_tin",
+      "documentLabel": "Trade License & TIN #0049218477",
+      "status": "pending",
+      "submittedAt": "2026-12-18T17:12:00Z"
+    }
+  ],
+  "auditLogs": [
+    {
+      "id": "aud-1798141191149-6qw2",
+      "actor": "አበበ ኤሌክትሮኒክስ",
+      "actorUserId": "usr-495f7e65-e06",
+      "action": "USER_LOGIN",
+      "entityType": "user",
+      "entityId": "usr-495f7e65-e06",
+      "detail": "Authenticated via scrypt session cookie",
+      "ipAddress": "127.0.0.1",
+      "result": "success",
+      "createdAt": "2026-12-24T19:39:51.149Z"
+    },
+    {
+      "id": "aud-1798141082487-0fwx",
+      "actor": "አበበ ኤሌክትሮኒክስ",
+      "actorUserId": "usr-495f7e65-e06",
+      "action": "USER_REGISTERED",
+      "entityType": "user",
+      "entityId": "usr-495f7e65-e06",
+      "detail": "Registered role=merchant",
+      "ipAddress": "127.0.0.1",
+      "result": "success",
+      "createdAt": "2026-12-24T19:38:02.487Z"
+    },
+    {
+      "id": "aud-1798138971005-rm64",
+      "actor": "Sissy Teshome",
+      "actorUserId": "usr-admin-81540a66",
+      "action": "SOCIAL_STATUS_UPDATED",
+      "entityType": "social_queue",
+      "entityId": "soc-1798138876363-6cg0",
+      "detail": "facebook -> posted",
+      "ipAddress": "196.191.186.194",
+      "result": "success",
+      "createdAt": "2026-12-24T19:02:51.005Z"
+    },
+    {
+      "id": "aud-1798138968327-m90r",
+      "actor": "Sissy Teshome",
+      "actorUserId": "usr-admin-81540a66",
+      "action": "SOCIAL_STATUS_UPDATED",
+      "entityType": "social_queue",
+      "entityId": "soc-1798138876363-6cg0",
+      "detail": "facebook -> pending",
+      "ipAddress": "196.191.186.194",
+      "result": "success",
+      "createdAt": "2026-12-24T19:02:48.327Z"
+    },
+    {
+      "id": "aud-1798138967034-m8hq",
+      "actor": "Sissy Teshome",
+      "actorUserId": "usr-admin-81540a66",
+      "action": "SOCIAL_STATUS_UPDATED",
+      "entityType": "social_queue",
+      "entityId": "soc-1798138876363-6cg0",
+      "detail": "telegram -> pending",
+      "ipAddress": "196.191.186.194",
+      "result": "success",
+      "createdAt": "2026-12-24T19:02:47.034Z"
+    },
+    {
+      "id": "aud-1798138965337-sxsb",
+      "actor": "Sissy Teshome",
+      "actorUserId": "usr-admin-81540a66",
+      "action": "SOCIAL_STATUS_UPDATED",
+      "entityType": "social_queue",
+      "entityId": "soc-1798138876363-6cg0",
+      "detail": "telegram -> posted",
+      "ipAddress": "196.191.186.194",
+      "result": "success",
+      "createdAt": "2026-12-24T19:02:45.337Z"
+    },
+    {
+      "id": "aud-1798138963953-q259",
+      "actor": "Sissy Teshome",
+      "actorUserId": "usr-admin-81540a66",
+      "action": "SOCIAL_STATUS_UPDATED",
+      "entityType": "social_queue",
+      "entityId": "soc-1798138876363-6cg0",
+      "detail": "telegram -> pending",
+      "ipAddress": "196.191.186.194",
+      "result": "success",
+      "createdAt": "2026-12-24T19:02:43.953Z"
+    },
+    {
+      "id": "aud-1798138885858-16ka",
+      "actor": "Sissy Teshome",
+      "actorUserId": "usr-admin-81540a66",
+      "action": "SOCIAL_STATUS_UPDATED",
+      "entityType": "social_queue",
+      "entityId": "soc-1798138876363-6cg0",
+      "detail": "facebook -> posted",
+      "ipAddress": "196.191.186.194",
+      "result": "success",
+      "createdAt": "2026-12-24T19:01:25.858Z"
+    },
+    {
+      "id": "aud-1798138883681-dt2y",
+      "actor": "Sissy Teshome",
+      "actorUserId": "usr-admin-81540a66",
+      "action": "SOCIAL_STATUS_UPDATED",
+      "entityType": "social_queue",
+      "entityId": "soc-1798138876363-6cg0",
+      "detail": "telegram -> posted",
+      "ipAddress": "196.191.186.194",
+      "result": "success",
+      "createdAt": "2026-12-24T19:01:23.681Z"
+    },
+    {
+      "id": "aud-1798138876364-7l9z",
+      "actor": "Sissy Teshome",
+      "actorUserId": "usr-admin-81540a66",
+      "action": "SOCIAL_POST_QUEUED",
+      "entityType": "social_queue",
+      "entityId": "soc-1798138876363-6cg0",
+      "detail": "ፍቅር እስከ መቃብር — ጠንካራ ሽፋን የታተመ መፅሃፍ",
+      "ipAddress": "196.191.186.194",
+      "result": "success",
+      "createdAt": "2026-12-24T19:01:16.364Z"
+    },
+    {
+      "id": "aud-1798138860389-fs64",
+      "actor": "Sissy Teshome",
+      "actorUserId": "usr-admin-81540a66",
+      "action": "PLATFORM_SETTINGS_UPDATED",
+      "entityType": "settings",
+      "entityId": "platform",
+      "detail": "plansEnabled=true socialAutoQueue=true",
+      "ipAddress": "196.191.186.194",
+      "result": "success",
+      "createdAt": "2026-12-24T19:01:00.389Z"
+    },
+    {
+      "id": "aud-1798138221438-pqh4",
+      "actor": "Sissy Teshome",
+      "actorUserId": "usr-admin-81540a66",
+      "action": "PLAN_UPDATED",
+      "entityType": "plan",
+      "entityId": "plan-enterprise",
+      "detail": "Enterprise active=false price=4200",
+      "ipAddress": "196.191.186.194",
+      "result": "success",
+      "createdAt": "2026-12-24T18:50:21.438Z"
+    },
+    {
+      "id": "aud-1798138219735-7kgw",
+      "actor": "Sissy Teshome",
+      "actorUserId": "usr-admin-81540a66",
+      "action": "PLAN_UPDATED",
+      "entityType": "plan",
+      "entityId": "plan-merchant",
+      "detail": "Merchant Shop active=false price=1950",
+      "ipAddress": "196.191.186.194",
+      "result": "success",
+      "createdAt": "2026-12-24T18:50:19.735Z"
+    },
+    {
+      "id": "aud-1798138215301-73y7",
+      "actor": "Sissy Teshome",
+      "actorUserId": "usr-admin-81540a66",
+      "action": "PLATFORM_SETTINGS_UPDATED",
+      "entityType": "settings",
+      "entityId": "platform",
+      "detail": "plansEnabled=true socialAutoQueue=true",
+      "ipAddress": "196.191.186.194",
+      "result": "success",
+      "createdAt": "2026-12-24T18:50:15.301Z"
+    },
+    {
+      "id": "aud-1798138212102-upy4",
+      "actor": "Sissy Teshome",
+      "actorUserId": "usr-admin-81540a66",
+      "action": "PLATFORM_SETTINGS_UPDATED",
+      "entityType": "settings",
+      "entityId": "platform",
+      "detail": "plansEnabled=false socialAutoQueue=true",
+      "ipAddress": "196.191.186.194",
+      "result": "success",
+      "createdAt": "2026-12-24T18:50:12.102Z"
+    },
+    {
+      "id": "aud-1798138200896-z5cs",
+      "actor": "Sissy Teshome",
+      "actorUserId": "usr-admin-81540a66",
+      "action": "INITIAL_ADMIN_CLAIMED",
+      "entityType": "user",
+      "entityId": "usr-admin-81540a66",
+      "detail": "First-run super administrator created",
+      "ipAddress": "196.191.186.194",
+      "result": "success",
+      "createdAt": "2026-12-24T18:50:00.896Z"
+    },
+    {
+      "id": "aud-1",
+      "actor": "Admin · Nahom",
+      "action": "PAYMENT_PROOF_APPROVED",
+      "entityType": "payment_proof",
+      "entityId": "pay-200",
+      "detail": "Approved CBE reference FT26352KLM98 for Pro Seller (ETB 950).",
+      "createdAt": "2026-12-15T09:00:00Z"
+    },
+    {
+      "id": "aud-2",
+      "actor": "Trust System",
+      "action": "DUPLICATE_RECEIPT_FLAGGED",
+      "entityType": "payment_proof",
+      "entityId": "pay-202",
+      "detail": "Matching Telebirr ref TB-984120334 and identical SHA-256 receipt hash detected.",
+      "createdAt": "2026-12-19T12:45:00Z"
+    }
+  ],
+  "branches": [
+    {
+      "id": "br-bole",
+      "name": "Bole Medhanialem Branch",
+      "location": "Addis Ababa · Bole",
+      "manager": "Yonas A.",
+      "activeListings": 18
+    },
+    {
+      "id": "br-merkato",
+      "name": "Merkato Wholesale Branch",
+      "location": "Addis Ababa · Merkato",
+      "manager": "Elias M.",
+      "activeListings": 24
+    },
+    {
+      "id": "br-hawassa",
+      "name": "Hawassa Regional Hub",
+      "location": "Hawassa · Tabor",
+      "manager": "Rahel K.",
+      "activeListings": 9
+    }
+  ],
+  "inventory": [
+    {
+      "id": "inv-1",
+      "sku": "MDH-MBP14-M3",
+      "branchId": "br-bole",
+      "name": "MacBook Pro 14\" M3",
+      "variant": "16GB / 512GB Space Gray",
+      "quantity": 7,
+      "lowStockThreshold": 5,
+      "unitPriceEtb": 235000,
+      "updatedAt": "2026-12-19T10:00:00Z"
+    },
+    {
+      "id": "inv-2",
+      "sku": "MDH-IP15P-256",
+      "branchId": "br-bole",
+      "name": "iPhone 15 Pro",
+      "variant": "256GB Natural Titanium",
+      "quantity": 2,
+      "lowStockThreshold": 4,
+      "unitPriceEtb": 142000,
+      "updatedAt": "2026-12-19T08:30:00Z"
+    },
+    {
+      "id": "inv-3",
+      "sku": "MRK-RTR-5G",
+      "branchId": "br-merkato",
+      "name": "Dual-Band Wi-Fi 6 Router",
+      "variant": "AX3000 Gigabit",
+      "quantity": 19,
+      "lowStockThreshold": 6,
+      "unitPriceEtb": 8400,
+      "updatedAt": "2026-12-18T14:20:00Z"
+    },
+    {
+      "id": "inv-4",
+      "sku": "HWS-INV-3KW",
+      "branchId": "br-hawassa",
+      "name": "Hybrid Solar Inverter",
+      "variant": "3.2kW 24V Pure Sine",
+      "quantity": 3,
+      "lowStockThreshold": 4,
+      "unitPriceEtb": 54000,
+      "updatedAt": "2026-12-17T16:10:00Z"
+    }
+  ],
+  "stockMovements": [
+    {
+      "id": "mov-1",
+      "inventoryId": "inv-2",
+      "sku": "MDH-IP15P-256",
+      "delta": -1,
+      "reason": "Walk-in branch sale",
+      "actor": "Staff · Lidet",
+      "createdAt": "2026-12-19T08:30:00Z"
+    },
+    {
+      "id": "mov-2",
+      "inventoryId": "inv-1",
+      "sku": "MDH-MBP14-M3",
+      "delta": 4,
+      "reason": "Supplier restock batch",
+      "actor": "Owner · Yonas",
+      "createdAt": "2026-12-18T15:00:00Z"
+    }
+  ],
+  "tickets": [
+    {
+      "id": "tkt-101",
+      "subject": "Update TIN certificate after renewal",
+      "category": "verification",
+      "status": "answered",
+      "message": "Our renewed 2026/27 business license is ready for upload.",
+      "reply": "Please submit it via Dashboard > Verification Tier. Reviews take under 24 hours.",
+      "createdAt": "2026-12-17T10:12:00Z"
+    }
+  ],
+  "reports": [
+    {
+      "id": "rpt-1",
+      "listingId": "lst-1035",
+      "listingTitle": "Ground Floor Retail Shop — Hawassa Tabor Main Road",
+      "reason": "Please confirm landlord authorization",
+      "details": "Listing mentions direct rent; requested proof of owner authorization.",
+      "status": "open",
+      "createdAt": "2026-12-18T13:20:00Z"
+    }
+  ],
+  "savedSearches": [
+    {
+      "id": "ss-1798139543596",
+      "query": "ሁሉም ማስታወቂያዎች",
+      "listingType": "jobs",
+      "locationId": "all",
+      "verifiedOnly": false,
+      "alertsEnabled": true,
+      "createdAt": "2026-12-24T19:12:23.596Z"
+    },
+    {
+      "id": "ss-1",
+      "query": "Bole apartment",
+      "listingType": "rentals",
+      "locationId": "loc-aa-bole",
+      "verifiedOnly": true,
+      "alertsEnabled": true,
+      "createdAt": "2026-12-18T09:00:00Z"
+    }
+  ],
+  "locations": [
+    {
+      "id": "loc-aa-bole",
+      "region": "Addis Ababa",
+      "city": "Addis Ababa",
+      "subCity": "Bole",
+      "labelAm": "አዲስ አበባ · ቦሌ",
+      "labelEn": "Addis Ababa · Bole"
+    },
+    {
+      "id": "loc-aa-kazanchis",
+      "region": "Addis Ababa",
+      "city": "Addis Ababa",
+      "subCity": "Kirkos (Kazanchis)",
+      "labelAm": "አዲስ አበባ · ካዛንቺስ",
+      "labelEn": "Addis Ababa · Kazanchis"
+    },
+    {
+      "id": "loc-aa-cmc",
+      "region": "Addis Ababa",
+      "city": "Addis Ababa",
+      "subCity": "Yeka (CMC)",
+      "labelAm": "አዲስ አበባ · ሲኤምሲ",
+      "labelEn": "Addis Ababa · CMC"
+    },
+    {
+      "id": "loc-aa-sarbet",
+      "region": "Addis Ababa",
+      "city": "Addis Ababa",
+      "subCity": "Nifas Silk (Sarbet)",
+      "labelAm": "አዲስ አበባ · ሳርቤት",
+      "labelEn": "Addis Ababa · Sarbet"
+    },
+    {
+      "id": "loc-aa-merkato",
+      "region": "Addis Ababa",
+      "city": "Addis Ababa",
+      "subCity": "Addis Ketema (Merkato)",
+      "labelAm": "አዲስ አበባ · መርካቶ",
+      "labelEn": "Addis Ababa · Merkato"
+    },
+    {
+      "id": "loc-or-adama",
+      "region": "Oromia",
+      "city": "Adama",
+      "subCity": "Central",
+      "labelAm": "አዳማ · መሀል ከተማ",
+      "labelEn": "Adama · Central"
+    },
+    {
+      "id": "loc-si-hawassa",
+      "region": "Sidama",
+      "city": "Hawassa",
+      "subCity": "Tabor",
+      "labelAm": "ሀዋሳ · ታቦር",
+      "labelEn": "Hawassa · Tabor"
+    },
+    {
+      "id": "loc-am-bahirdar",
+      "region": "Amhara",
+      "city": "Bahir Dar",
+      "subCity": "Belay Zeleke",
+      "labelAm": "ባህር ዳር · በላይ ዘለቀ",
+      "labelEn": "Bahir Dar · Belay Zeleke"
+    },
+    {
+      "id": "loc-dd-dire",
+      "region": "Dire Dawa",
+      "city": "Dire Dawa",
+      "subCity": "Kezira",
+      "labelAm": "ድሬዳዋ · ከዚራ",
+      "labelEn": "Dire Dawa · Kezira"
+    },
+    {
+      "id": "loc-tg-mekelle",
+      "region": "Tigray",
+      "city": "Mekelle",
+      "subCity": "Hawelti",
+      "labelAm": "መቀሌ · ሓወልቲ",
+      "labelEn": "Mekelle · Hawelti"
+    }
+  ],
+  "notifications": [
+    {
+      "id": "ntf-1798141082487-71q",
+      "title": "Welcome to Maraki Gebeya",
+      "body": "Account created for አበበ ኤሌክትሮኒክስ. Verify your phone to build buyer trust.",
+      "channel": "in_app",
+      "read": false,
+      "createdAt": "2026-12-24T19:38:02.487Z"
+    },
+    {
+      "id": "ntf-1",
+      "title": "New inquiry on MG-1042",
+      "body": "Mekdes Alemu asked about viewing the 3-Bedroom Apartment in Bole Atlas.",
+      "channel": "in_app",
+      "read": false,
+      "createdAt": "2026-12-19T16:05:00Z"
+    },
+    {
+      "id": "ntf-2",
+      "title": "Duplicate receipt flagged",
+      "body": "Telebirr reference TB-984120334 matched an existing payment proof and awaits admin review.",
+      "channel": "in_app",
+      "read": false,
+      "createdAt": "2026-12-19T12:45:00Z"
+    },
+    {
+      "id": "ntf-3",
+      "title": "Low-stock alert: MDH-IP15P-256",
+      "body": "Bole Medhanialem Branch has 2 units remaining (threshold: 4).",
+      "channel": "in_app",
+      "read": true,
+      "createdAt": "2026-12-19T08:30:00Z"
+    }
+  ],
+  "jobApplications": [
+    {
+      "id": "app-1",
+      "listingId": "lst-1037",
+      "listingTitle": "Senior Accountant & Tax Compliance Officer",
+      "applicantName": "Betselot Kebede",
+      "phone": "+251911334477",
+      "cvReference": "Betselot_Kebede_CV_2026.pdf",
+      "coverNote": "5 years IFRS & ERCA tax compliance experience with manufacturing firms in Addis Ababa.",
+      "status": "submitted",
+      "createdAt": "2026-12-19T10:15:00Z"
+    }
+  ],
+  "notificationPrefs": {
+    "inApp": true,
+    "sms": false,
+    "email": true,
+    "marketingConsent": false
+  },
+  "plans": [
+    {
+      "id": "plan-starter",
+      "nameEn": "Starter",
+      "nameAm": "መጀመሪያ",
+      "priceEtb": 0,
+      "period": "/month",
+      "listingLimit": "5 active listings",
+      "listingLimitAm": "5 ንቁ ማስታወቂያዎች",
+      "boostCredits": 0,
+      "active": true,
+      "features": [
+        "0% transaction commission",
+        "Direct phone & message leads",
+        "Offline draft sync"
+      ],
+      "featuresAm": [
+        "0% የሽያጭ ኮሚሽን",
+        "ቀጥተኛ ስልክ እና መልዕክት",
+        "ያለ ኢንተርኔት ረቂቅ ማስቀመጫ"
+      ]
+    },
+    {
+      "id": "plan-pro",
+      "nameEn": "Pro Seller",
+      "nameAm": "ፕሮ ሻጭ",
+      "priceEtb": 950,
+      "period": "/month",
+      "listingLimit": "40 active listings",
+      "listingLimitAm": "40 ንቁ ማስታወቂያዎች",
+      "boostCredits": 4,
+      "highlighted": true,
+      "active": true,
+      "features": [
+        "4 Featured Boost credits",
+        "Verified business badge review",
+        "Priority search placement",
+        "Lead response analytics"
+      ],
+      "featuresAm": [
+        "4 የBoost ማስተዋወቂያ ክሬዲቶች",
+        "የተረጋገጠ ንግድ ባጅ ግምገማ",
+        "በፍለጋ ውስጥ ቀዳሚ ቦታ",
+        "የደንበኛ መልስ ትንተና"
+      ]
+    },
+    {
+      "id": "plan-merchant",
+      "nameEn": "Merchant Shop",
+      "nameAm": "የንግድ ሱቅ",
+      "priceEtb": 1950,
+      "period": "/month",
+      "listingLimit": "150 active listings",
+      "listingLimitAm": "150 ንቁ ማስታወቂያዎች",
+      "boostCredits": 10,
+      "active": false,
+      "features": [
+        "10 Featured Boost credits",
+        "Verified storefront shop badge",
+        "WhatsApp & Telegram instant lead flow",
+        "Low-stock alerts for 1–2 shops"
+      ],
+      "featuresAm": [
+        "10 የBoost ማስተዋወቂያ ክሬዲቶች",
+        "የተረጋገጠ ሱቅ ባጅ",
+        "ቀጥተኛ የWhatsApp እና Telegram ትዕዛዝ",
+        "ለ1–2 ሱቆች ዝቅተኛ ክምችት ማንቂያ"
+      ]
+    },
+    {
+      "id": "plan-enterprise",
+      "nameEn": "Enterprise",
+      "nameAm": "ትልቅ ድርጅት",
+      "priceEtb": 4200,
+      "period": "/month",
+      "listingLimit": "Unlimited listings",
+      "listingLimitAm": "ያልተገደበ ማስታወቂያዎች",
+      "boostCredits": 25,
+      "active": false,
+      "features": [
+        "25 Featured Boost credits",
+        "Multi-branch outlet management",
+        "Team roles (Owner / Manager / Staff)",
+        "Full SKU inventory, CSV export & API"
+      ],
+      "featuresAm": [
+        "25 የBoost ማስተዋወቂያ ክሬዲቶች",
+        "ብዙ ቅርንጫፎች አስተዳደር",
+        "የቡድን ሚናዎች (ባለቤት / ስራ አስኪያጅ / ሰራተኛ)",
+        "ሙሉ SKU ክምችት እና CSV መውጫ"
+      ]
+    }
+  ],
+  "platformSettings": {
+    "plansEnabled": true,
+    "socialAutoQueue": true,
+    "socialChannels": [
+      {
+        "platform": "telegram",
+        "label": "Telegram",
+        "handle": "@marakigebeya20",
+        "channelUrl": "https://t.me/marakigebeya20",
+        "enabled": true
+      },
+      {
+        "platform": "facebook",
+        "label": "Facebook",
+        "handle": "Maraki Gebeya",
+        "channelUrl": "https://www.facebook.com/share/1A6e7VuDHn/",
+        "enabled": true
+      },
+      {
+        "platform": "instagram",
+        "label": "Instagram",
+        "handle": "@marakigebeya",
+        "channelUrl": "https://instagram.com/marakigebeya",
+        "enabled": false
+      },
+      {
+        "platform": "tiktok",
+        "label": "TikTok",
+        "handle": "@marakigebeya",
+        "channelUrl": "https://www.tiktok.com/@marakigebeya",
+        "enabled": false
+      }
+    ]
+  },
+  "socialQueue": [
+    {
+      "id": "soc-1798138876363-6cg0",
+      "listingId": "lst-1029",
+      "listingCode": "MG-1029",
+      "title": "ፍቅር እስከ መቃብር — ጠንካራ ሽፋን የታተመ መፅሃፍ",
+      "caption": "🛍️ ማራኪ ገበያ — MG-1029\nፍቅር እስከ መቃብር — ጠንካራ ሽፋን የታተመ መፅሃፍ\nFikir Eske Mekabir — Hardcover Printed Edition\n💰 ዋጋ: 650 ብር (ETB)\n📍 ቦታ: Addis Ababa · Bole\n📞 ስልክ: +251911552211\n🔗 ዝርዝር: https://maraki-gebeya.ai.studio/?listing=MG-1029\n#ማራኪገበያ #MarakiGebeya #መፅሃፍት #EthiopianBooks",
+      "listingUrl": "https://maraki-gebeya.ai.studio/?listing=MG-1029",
+      "platforms": {
+        "telegram": "pending",
+        "facebook": "posted",
+        "instagram": "pending",
+        "tiktok": "pending"
+      },
+      "createdAt": "2026-12-24T19:01:16.363Z",
+      "updatedAt": "2026-12-24T19:02:51.004Z"
+    }
+  ]
+}

@@ -11,6 +11,7 @@ export const PUBLIC_REGISTER_ROLES: readonly UserRole[] = [
   'service_provider',
   'logistics_operator',
   'employer',
+  'bookseller',
   'merchant',
   'enterprise',
 ];
@@ -18,6 +19,19 @@ export const PUBLIC_REGISTER_ROLES: readonly UserRole[] = [
 export const ADMIN_ROLES: readonly UserRole[] = ['super_admin', 'admin'];
 export const STAFF_ROLES: readonly UserRole[] = ['super_admin', 'admin', 'moderator'];
 export const ENTERPRISE_ROLES: readonly UserRole[] = ['enterprise', 'merchant', 'admin', 'super_admin'];
+export const DASHBOARD_ROLES: readonly UserRole[] = [
+  'super_admin',
+  'admin',
+  'moderator',
+  'seller',
+  'property_owner',
+  'service_provider',
+  'logistics_operator',
+  'employer',
+  'bookseller',
+  'merchant',
+  'enterprise',
+];
 
 export const ALL_ROLES: readonly UserRole[] = [
   'super_admin',
@@ -48,6 +62,10 @@ export function isAdminRole(role: UserRole): boolean {
 
 export function isEnterpriseRole(role: UserRole): boolean {
   return (ENTERPRISE_ROLES as readonly string[]).includes(role);
+}
+
+export function canAccessDashboard(role: UserRole | null | undefined): boolean {
+  return Boolean(role && (DASHBOARD_ROLES as readonly string[]).includes(role));
 }
 
 export function hashPassword(password: string): string {

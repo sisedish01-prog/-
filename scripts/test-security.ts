@@ -62,18 +62,24 @@ async function run(): Promise<void> {
     console.log(`PASS  ${name}`);
   };
 
-  // 1. Health & Payment Methods
-  await check('GET /api/v1/health returns storage driver & honest gateway states', async () => {
+  // 1. Health & Payment Methods (100% manual-only mode)
+  await check('GET /api/v1/health enforces manual_only payment mode', async () => {
     const r = await req('/api/v1/health');
     assert.equal(r.status, 200);
     assert.equal(r.json.success, true);
     assert.ok(r.json.data.storageDriver === 'json_dev' || r.json.data.storageDriver === 'mysql');
+    assert.equal(r.json.data.paymentMode, 'manual_only');
     assert.ok(Array.isArray(r.json.data.paymentGateways));
+    const providers = r.json.data.paymentGateways.map((g: any) => g.provider);
+    assert.ok(providers.includes('manual_bank_verification'));
+    assert.ok(!providers.includes('telebirr_api'), 'Automated telebirr_api must not be enabled');
+    assert.ok(!providers.includes('cbe_birr_api'), 'Automated cbe_birr_api must not be enabled');
   });
 
-  await check('GET /api/v1/payments/methods lists all 7 Ethiopian methods', async () => {
+  await check('GET /api/v1/payments/methods lists all 7 Ethiopian methods in manual_only mode', async () => {
     const r = await req('/api/v1/payments/methods');
     assert.equal(r.status, 200);
+    assert.equal(r.json.data.paymentMode, 'manual_only');
     const ids = r.json.data.methods.map((m: any) => m.id);
     for (const expected of ['telebirr', 'cbe', 'awash', 'dashen', 'abyssinia', 'oromia', 'bank_transfer']) {
       assert.ok(ids.includes(expected), `Missing payment method: ${expected}`);
@@ -107,13 +113,41 @@ async function run(): Promise<void> {
     assert.equal(r.status, 401);
   });
 
-  await check('Unauthenticated /api/v1/bootstrap redacts auditLogs, reports, verifications, paymentProofs', async () => {
+  await check('Unauthenticated /api/v1/bootstrap redacts auditLogs, reports, verifications, paymentProofs, inventory', async () => {
     const r = await req('/api/v1/bootstrap');
     assert.equal(r.status, 200);
     assert.equal(r.json.data.auditLogs.length, 0);
     assert.equal(r.json.data.reports.length, 0);
     assert.equal(r.json.data.verifications.length, 0);
     assert.equal(r.json.data.paymentProofs.length, 0);
+    assert.equal(r.json.data.inventory.length, 0);
+    assert.equal(r.json.data.socialQueue.length, 0);
+    assert.equal(r.json.data.platformSettings.socialChannels.length, 0);
+  });
+
+  await check('GET /api/v1/plans returns public active plans and plansEnabled flag', async () => {
+    const r = await req('/api/v1/plans');
+    assert.equal(r.status, 200);
+    assert.equal(typeof r.json.data.plansEnabled, 'boolean');
+    assert.ok(Array.isArray(r.json.data.plans));
+  });
+
+  await check('Unauthenticated admin plans, settings, and social queue routes return 401', async () => {
+    assert.equal((await req('/api/v1/admin/plans', { method: 'POST', body: { nameEn: 'Hack', priceEtb: 0 } })).status, 401);
+    assert.equal((await req('/api/v1/admin/settings', { method: 'PATCH', body: { plansEnabled: false } })).status, 401);
+    assert.equal((await req('/api/v1/admin/social/queue', { method: 'POST', body: { title: 't', caption: 'c' } })).status, 401);
+  });
+
+  await check('GET /api/v1/notifications/public returns safe public alerts for guests & buyers', async () => {
+    const r = await req('/api/v1/notifications/public');
+    assert.equal(r.status, 200);
+    assert.equal(r.json.success, true);
+    assert.ok(Array.isArray(r.json.data));
+    for (const item of r.json.data) {
+      assert.equal('passwordHash' in item, false);
+      assert.equal('email' in item, false);
+      assert.equal('receiptDataUrl' in item, false);
+    }
   });
 
   // 4. Privilege escalation blocked on public registration
@@ -155,15 +189,40 @@ async function run(): Promise<void> {
   const buyerCookie = regB.cookie;
   const buyerCsrf = regB.json.data.csrfToken as string;
 
+  await check('Buyer /api/v1/bootstrap redacts inventory & auditLogs', async () => {
+    const r = await req('/api/v1/bootstrap', { cookie: buyerCookie });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.data.inventory.length, 0);
+    assert.equal(r.json.data.auditLogs.length, 0);
+  });
+
+  await check('POST /api/v1/auth/register accepts bookseller role and redacts private notifications (201)', async () => {
+    const r = await req('/api/v1/auth/register', {
+      method: 'POST',
+      body: { name: 'Print Bookseller', email: `sec-book-${ts}@example.com`, phone: '0911778899', password, role: 'bookseller' },
+    });
+    assert.equal(r.status, 201);
+    assert.equal(r.json.data.user.role, 'bookseller');
+    const boot = await req('/api/v1/bootstrap', { cookie: r.cookie });
+    assert.equal(boot.status, 200);
+    for (const n of boot.json.data.notifications) {
+      assert.ok(!String(n.title).includes('Payment proof'), 'Private payment notification leaked');
+      assert.ok(!String(n.body).includes('Account created for Test Buyer'), 'Other user signup notification leaked');
+    }
+  });
+
   // 6. Non-admin blocked from admin endpoints
   await check('Authenticated seller blocked from /api/v1/admin/backup (403)', async () => {
     const r = await req('/api/v1/admin/backup', { cookie: sellerCookie });
     assert.equal(r.status, 403);
   });
 
-  await check('Authenticated seller blocked from /api/v1/admin/users (403)', async () => {
+  await check('Authenticated seller blocked from /api/v1/admin/users, plans, settings, social queue (403)', async () => {
     const r = await req('/api/v1/admin/users', { cookie: sellerCookie });
     assert.equal(r.status, 403);
+    assert.equal((await req('/api/v1/admin/plans', { method: 'POST', cookie: sellerCookie, csrf: sellerCsrf, body: { nameEn: 'Hack', priceEtb: 0 } })).status, 403);
+    assert.equal((await req('/api/v1/admin/settings', { method: 'PATCH', cookie: sellerCookie, csrf: sellerCsrf, body: { plansEnabled: false } })).status, 403);
+    assert.equal((await req('/api/v1/admin/social/queue', { method: 'POST', cookie: sellerCookie, csrf: sellerCsrf, body: { title: 't', caption: 'c' } })).status, 403);
   });
 
   // 7. CSRF protection enforced
@@ -217,9 +276,38 @@ async function run(): Promise<void> {
     assert.equal(r.status, 400);
   });
 
-  // 9. Create valid listing as Seller A, verify Buyer B cannot edit or delete it
+  // 9. Create valid listing as Seller A while listening to SSE /api/v1/events
   let createdListingId = '';
-  await check('Seller A can create listing with valid CSRF token (201)', async () => {
+  await check('Seller A creates listing (201) and SSE broadcasts new_listing instantly', async () => {
+    const ctrl = new AbortController();
+    let sseReceived = false;
+    let sseContentType = '';
+    const ssePromise = (async () => {
+      try {
+        const res = await fetch(`${BASE}/api/v1/events`, { signal: ctrl.signal });
+        sseContentType = res.headers.get('content-type') || '';
+        const reader = res.body?.getReader();
+        if (!reader) return;
+        const dec = new TextDecoder();
+        let buf = '';
+        while (!sseReceived) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          if (buf.includes('event: new_listing') && buf.includes('Security Verification Coffee Grinder')) {
+            sseReceived = true;
+            ctrl.abort();
+            break;
+          }
+        }
+      } catch {
+        // aborted intentionally after receiving event
+      }
+    })();
+
+    // Give the SSE stream a brief moment to attach before publishing
+    await new Promise((r) => setTimeout(r, 150));
+
     const r = await req('/api/v1/listings', {
       method: 'POST',
       cookie: sellerCookie,
@@ -235,6 +323,12 @@ async function run(): Promise<void> {
     assert.equal(r.status, 201);
     createdListingId = r.json.data.id;
     assert.ok(createdListingId);
+
+    const timeout = new Promise((res) => setTimeout(res, 2500));
+    await Promise.race([ssePromise, timeout]);
+    ctrl.abort();
+    assert.ok(sseContentType.includes('text/event-stream'), `Expected text/event-stream, got ${sseContentType}`);
+    assert.equal(sseReceived, true, 'Expected SSE new_listing broadcast for published listing');
   });
 
   await check('Buyer B cannot edit Seller A listing (403)', async () => {

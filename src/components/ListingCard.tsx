@@ -85,6 +85,7 @@ export function ListingCard({
           listingCode={listing.listingCode}
           listingType={listing.listingType}
           subcategoryId={listing.subcategoryId}
+          subcategoryLabel={listing.subcategoryLabel}
           lang={lang}
           showWatermark={!compactMobile}
         />

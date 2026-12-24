@@ -1,4 +1,7 @@
-import type { ListingItem, ListingType } from '../types.ts';
+import type { ListingItem, ListingType, LocationNode } from '../types.ts';
+
+export const CUSTOM_LOCATION_ID = 'loc-custom';
+export const CUSTOM_SUBCATEGORY_ID = 'sub-custom';
 
 /**
  * Normalizes Ethiopic (Amharic/Tigrigna) homophones and Latin diacritics/casing
@@ -40,6 +43,7 @@ export interface SearchFilters {
   listingType: ListingType | 'all';
   subcategoryId?: string;
   locationId: string;
+  locationQuery?: string;
   condition: string;
   verifiedOnly: boolean;
   shopsOnly?: boolean;
@@ -49,7 +53,7 @@ export interface SearchFilters {
   sortBy: 'newest' | 'price_asc' | 'price_desc' | 'most_viewed';
 }
 
-export function buildListingSearchText(item: Pick<ListingItem, 'title' | 'titleAm' | 'description' | 'locationLabel' | 'listingCode' | 'attributes' | 'seller'>): string {
+export function buildListingSearchText(item: Pick<ListingItem, 'title' | 'titleAm' | 'description' | 'locationLabel' | 'subcategoryLabel' | 'listingCode' | 'attributes' | 'seller'>): string {
   return normalizeSearchText(
     [
       item.listingCode,
@@ -57,6 +61,7 @@ export function buildListingSearchText(item: Pick<ListingItem, 'title' | 'titleA
       item.titleAm ?? '',
       item.description,
       item.locationLabel,
+      item.subcategoryLabel ?? '',
       item.attributes.brand ?? '',
       item.attributes.model ?? '',
       item.attributes.originLocation ?? '',
@@ -72,15 +77,37 @@ export function buildListingSearchText(item: Pick<ListingItem, 'title' | 'titleA
   );
 }
 
-export function filterAndSortListings(listings: ListingItem[], filters: SearchFilters): ListingItem[] {
+export function filterAndSortListings(
+  listings: ListingItem[],
+  filters: SearchFilters,
+  locations: LocationNode[] = []
+): ListingItem[] {
   const normalizedQuery = normalizeSearchText(filters.query);
   const tokens = normalizedQuery ? normalizedQuery.split(' ').filter(Boolean) : [];
+  const locQueryNorm = filters.locationQuery ? normalizeSearchText(filters.locationQuery) : '';
+  const locMap = locQueryNorm ? new Map(locations.map((l) => [l.id, l])) : null;
 
   const filtered = listings.filter((item) => {
     if (item.status === 'draft') return false;
     if (filters.listingType !== 'all' && item.listingType !== filters.listingType) return false;
     if (filters.subcategoryId && filters.subcategoryId !== 'all' && item.subcategoryId !== filters.subcategoryId) return false;
-    if (filters.locationId && filters.locationId !== 'all' && item.locationId !== filters.locationId) return false;
+    if (locQueryNorm) {
+      const node = locMap?.get(item.locationId);
+      const locHaystack = normalizeSearchText(
+        [
+          item.locationLabel,
+          node?.labelEn ?? '',
+          node?.labelAm ?? '',
+          node?.city ?? '',
+          node?.subCity ?? '',
+          node?.region ?? '',
+          item.attributes.serviceArea ?? '',
+        ].join(' ')
+      );
+      if (!locHaystack.includes(locQueryNorm)) return false;
+    } else if (filters.locationId && filters.locationId !== 'all' && filters.locationId !== CUSTOM_LOCATION_ID && item.locationId !== filters.locationId) {
+      return false;
+    }
     if (filters.verifiedOnly && item.seller.verificationTier === 'none') return false;
     if (filters.shopsOnly && item.seller.role !== 'merchant' && item.seller.role !== 'enterprise') return false;
     if (filters.sellerId && item.seller.id !== filters.sellerId) return false;

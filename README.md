@@ -51,11 +51,11 @@ NODE_ENV=production node server.ts
 - **Cloud Run / VPS (Ubuntu + Nginx + PM2/systemd) / Render / Railway / cPanel Node.js Selector**: Supported directly (`npm run build && npm start` on `PORT=3000`). Always put HTTPS in front of Node.js.
 - **PHP-Only Shared Hosting**: Cannot execute a Node.js/Express backend directly. Use a VPS, Cloud Run, or Node.js-enabled hosting.
 
-## External Credentials Required for Live Integrations
-These integrations intentionally run in honest manual/sandbox mode until you supply real provider credentials in `.env`:
+## Payments & External Credentials
+- **Payments are 100% manual verification ONLY** — automated Telebirr/CBE payment APIs are intentionally disabled. Users transfer via Telebirr or Ethiopian banks, submit the transaction reference and optional receipt screenshot (stored privately), and paid plans activate only after explicit admin approval.
+
+Optional credentials for non-payment services (currently sandbox mode when blank):
 - **MySQL 8+/MariaDB**: `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD`
-- **Telebirr API**: `TELEBIRR_APP_ID`, `TELEBIRR_APP_KEY`, `TELEBIRR_SHORT_CODE`
-- **CBE API**: `CBE_MERCHANT_ID`, `CBE_API_KEY`
 - **Ethiopian SMS OTP Gateway**: `ETHIO_SMS_ENDPOINT`, `ETHIO_SMS_API_KEY`
 - **SMTP Email (Password Reset & Alerts)**: `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`
 

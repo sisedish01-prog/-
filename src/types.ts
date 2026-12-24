@@ -14,6 +14,7 @@ export type UserRole =
   | 'service_provider'
   | 'logistics_operator'
   | 'employer'
+  | 'bookseller'
   | 'merchant'
   | 'enterprise';
 
@@ -71,6 +72,12 @@ export interface NotificationItem {
   body: string;
   channel: 'in_app' | 'sms' | 'email' | 'push';
   read: boolean;
+  isPublic?: boolean;
+  listingId?: string;
+  listingCode?: string;
+  listingType?: ListingType;
+  priceEtb?: number;
+  locationLabel?: string;
   createdAt: string;
 }
 
@@ -166,6 +173,7 @@ export interface ListingItem {
   seller: SellerProfile;
   categoryId: string;
   subcategoryId?: string;
+  subcategoryLabel?: string;
   listingType: ListingType;
   status: ListingStatus;
   title: string;
@@ -195,11 +203,13 @@ export interface OfflineDraft {
   listingType: ListingType;
   categoryId: string;
   subcategoryId?: string;
+  subcategoryLabel?: string;
   title: string;
   description: string;
   priceEtb: number;
   negotiable: boolean;
   locationId: string;
+  locationLabel?: string;
   attributes: ListingAttributes;
   images: string[];
   updatedAt: string;
@@ -343,9 +353,41 @@ export interface PlanOption {
   priceEtb: number;
   period: string;
   listingLimit: string;
+  listingLimitAm?: string;
   boostCredits: number;
   features: string[];
+  featuresAm?: string[];
   highlighted?: boolean;
+  active?: boolean;
+}
+
+export type SocialPlatform = 'telegram' | 'facebook' | 'instagram' | 'tiktok';
+
+export interface SocialChannelConfig {
+  platform: SocialPlatform;
+  label: string;
+  handle: string;
+  channelUrl: string;
+  enabled: boolean;
+}
+
+export interface SocialPostQueueItem {
+  id: string;
+  listingId?: string;
+  listingCode?: string;
+  title: string;
+  caption: string;
+  imageUrl?: string;
+  listingUrl: string;
+  platforms: Record<SocialPlatform, 'pending' | 'posted' | 'skipped'>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PlatformSettings {
+  plansEnabled: boolean;
+  socialAutoQueue: boolean;
+  socialChannels: SocialChannelConfig[];
 }
 
 export interface ApiEnvelope<T> {
@@ -380,4 +422,7 @@ export interface AppSnapshot {
   notifications: NotificationItem[];
   jobApplications: JobApplicationItem[];
   notificationPrefs: NotificationPreferences;
+  plans: PlanOption[];
+  platformSettings: PlatformSettings;
+  socialQueue: SocialPostQueueItem[];
 }
