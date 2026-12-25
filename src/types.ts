@@ -384,10 +384,34 @@ export interface SocialPostQueueItem {
   updatedAt: string;
 }
 
+export type BannerSlideKind = 'image' | 'youtube';
+
+export interface BannerSlide {
+  id: string;
+  kind: BannerSlideKind;
+  titleAm: string;
+  titleEn?: string;
+  subtitleAm?: string;
+  subtitleEn?: string;
+  mediaUrl: string;
+  youtubeId?: string;
+  durationSec?: number;
+  active: boolean;
+}
+
+export interface BannerSettings {
+  autoSlideEnabled: boolean;
+  slideIntervalSec: number;
+  includeLatestListings: boolean;
+  latestListingsCount: number;
+  slides: BannerSlide[];
+}
+
 export interface PlatformSettings {
   plansEnabled: boolean;
   socialAutoQueue: boolean;
   socialChannels: SocialChannelConfig[];
+  bannerSettings?: BannerSettings;
 }
 
 export interface ApiEnvelope<T> {
@@ -403,6 +427,56 @@ export interface ApiEnvelope<T> {
     message: string;
     fields?: Record<string, string>;
   } | null;
+}
+
+export type ProformaTargetType = 'merchant' | 'enterprise';
+export type ProformaStatus = 'requested' | 'quoted' | 'accepted' | 'declined' | 'cancelled';
+
+export interface ProformaLineItem {
+  id: string;
+  name: string;
+  specification?: string;
+  quantity: number;
+  unit: string;
+  unitPriceEtb?: number;
+  available?: boolean;
+  itemNote?: string;
+}
+
+export interface ProformaRequest {
+  id: string;
+  referenceCode: string;
+  targetType: ProformaTargetType;
+  sellerId: string;
+  sellerName: string;
+  requesterId?: string;
+  requesterName: string;
+  requesterPhone: string;
+  requesterEmail?: string;
+  requesterCompany?: string;
+  requesterTin?: string;
+  title: string;
+  notes?: string;
+  deliveryLocation?: string;
+  neededByDate?: string;
+  paymentTerms?: string;
+  deliveryTerms?: string;
+  includeVat?: boolean;
+  discountEtb?: number;
+  deliveryFeeEtb?: number;
+  validUntil?: string;
+  sellerTin?: string;
+  sellerNote?: string;
+  quoteReference?: string;
+  items: ProformaLineItem[];
+  subtotalEtb?: number;
+  vatAmountEtb?: number;
+  totalEtb?: number;
+  status: ProformaStatus;
+  createdAt: string;
+  quotedAt?: string;
+  respondedAt?: string;
+  updatedAt: string;
 }
 
 export interface AppSnapshot {
@@ -425,4 +499,5 @@ export interface AppSnapshot {
   plans: PlanOption[];
   platformSettings: PlatformSettings;
   socialQueue: SocialPostQueueItem[];
+  proformaRequests?: ProformaRequest[];
 }

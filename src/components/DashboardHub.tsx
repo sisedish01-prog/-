@@ -10,11 +10,13 @@ import {
   CreditCard,
   Download,
   Eye,
+  FileSpreadsheet,
   HelpCircle,
   Home,
   LayoutGrid,
   List,
   MessageSquare,
+  MonitorPlay,
   Package,
   Plus,
   RefreshCw,
@@ -33,12 +35,14 @@ import {
 import type {
   AppSnapshot,
   AuthUser,
+  BannerSettings,
   LanguageCode,
   ListingItem,
   ListingType,
   NotificationPreferences,
   OfflineDraft,
   PlanOption,
+  ProformaRequest,
   SocialChannelConfig,
   SocialPlatform,
   UserRole,
@@ -54,16 +58,22 @@ import { BUSINESS_STRINGS } from '../i18n/businessStrings';
 import { csvEscape, formatEtb, maskIdentifierForExport } from '../utils/format';
 import { AdminPlansManager } from './AdminPlansManager';
 import { AdminSocialStudio } from './AdminSocialStudio';
+import { AdminBannerManager } from './AdminBannerManager';
+import { ProformaManager } from './ProformaManager';
+import { DEFAULT_BANNER_SETTINGS } from '../data/seed';
 
 type DashboardTabId =
   | 'overview'
   | 'listings'
+  | 'proforma_merchant'
+  | 'proforma_enterprise'
   | 'inventory'
   | 'jobs'
   | 'payments'
   | 'moderation'
   | 'plans'
   | 'social'
+  | 'banner'
   | 'system'
   | 'notifications'
   | 'support';
@@ -112,6 +122,22 @@ interface DashboardHubProps {
   onQueueSocialPost?: (payload: { listingId?: string; title?: string; caption?: string }) => Promise<{ ok: boolean; error?: string }>;
   onUpdateSocialStatus?: (id: string, platform: SocialPlatform, status: 'pending' | 'posted' | 'skipped') => Promise<void>;
   onDeleteSocialPost?: (id: string) => Promise<void>;
+  onSaveBannerSettings?: (payload: BannerSettings) => Promise<{ ok: boolean; error?: string }>;
+  onUploadBannerImage?: (file: File) => Promise<{ ok: boolean; url?: string; error?: string }>;
+  onQuoteProforma?: (
+    id: string,
+    payload: {
+      items: { id: string; unitPriceEtb: number; available: boolean; itemNote?: string }[];
+      includeVat: boolean;
+      discountEtb: number;
+      deliveryFeeEtb: number;
+      validUntil?: string;
+      sellerTin?: string;
+      quoteReference?: string;
+      sellerNote?: string;
+    }
+  ) => Promise<ProformaRequest>;
+  onRespondProforma?: (id: string, status: 'accepted' | 'declined' | 'cancelled') => Promise<void>;
 }
 
 interface RoleThemeMeta {
@@ -341,6 +367,10 @@ export function DashboardHub({
   onQueueSocialPost,
   onUpdateSocialStatus,
   onDeleteSocialPost,
+  onSaveBannerSettings,
+  onUploadBannerImage,
+  onQuoteProforma,
+  onRespondProforma,
 }: DashboardHubProps) {
   const ui = UI_STRINGS[lang];
   const bs = BUSINESS_STRINGS[lang];
@@ -414,6 +444,9 @@ export function DashboardHub({
   const pendingSocialCount = snapshot.socialQueue.filter((q) =>
     Object.values(q.platforms).some((s) => s === 'pending')
   ).length;
+  const allProformas = snapshot.proformaRequests ?? [];
+  const pendingMerchantProformas = allProformas.filter((p) => p.targetType === 'merchant' && p.status === 'requested').length;
+  const pendingEnterpriseProformas = allProformas.filter((p) => p.targetType === 'enterprise' && p.status === 'requested').length;
 
   const byType = (['sales', 'rentals', 'services', 'jobs', 'logistics', 'books'] as ListingType[]).map((type) => ({
     type,
@@ -428,6 +461,22 @@ export function DashboardHub({
       { id: 'overview', label: isAm ? 'አጠቃላይ' : 'Overview', Icon: LayoutGrid },
       { id: 'listings', label: isAm ? roleMeta.listingsTabAm : roleMeta.listingsTabEn, Icon: List, badge: visibleListings.length || undefined },
     ];
+    if (effectiveRole === 'merchant' || isRealStaff) {
+      list.push({
+        id: 'proforma_merchant',
+        label: isAm ? 'የሱቅ ፕሮፎርማ' : 'Shop Proforma',
+        Icon: FileSpreadsheet,
+        badge: pendingMerchantProformas || undefined,
+      });
+    }
+    if (effectiveRole === 'enterprise' || isRealStaff) {
+      list.push({
+        id: 'proforma_enterprise',
+        label: isAm ? 'የድርጅት ፕሮፎርማ (RFQ)' : 'Enterprise RFQ',
+        Icon: Building2,
+        badge: pendingEnterpriseProformas || undefined,
+      });
+    }
     if (isBusinessOwner || isRealStaff) {
       list.push({
         id: 'inventory',
@@ -470,6 +519,11 @@ export function DashboardHub({
           badge: pendingSocialCount || undefined,
         },
         {
+          id: 'banner',
+          label: isAm ? 'ባነር እና ቪዲዮ' : 'Banner & Video',
+          Icon: MonitorPlay,
+        },
+        {
           id: 'system',
           label: isAm ? 'ቦታዎች እና ኦዲት' : 'System & Audit',
           Icon: Settings,
@@ -495,9 +549,12 @@ export function DashboardHub({
     roleMeta.listingsTabAm,
     roleMeta.listingsTabEn,
     visibleListings.length,
+    effectiveRole,
     isBusinessOwner,
     isRealStaff,
     isEmployer,
+    pendingMerchantProformas,
+    pendingEnterpriseProformas,
     lowStockItems.length,
     submittedJobAppsCount,
     pendingPaymentsCount,
@@ -920,6 +977,23 @@ export function DashboardHub({
                         <div className="min-w-0">
                           <p className="text-sm font-semibold text-mk-text truncate">{isAm ? 'ሶሻል ሚዲያ ስቱዲዮ' : 'Social Media Studio'}</p>
                           <p className="text-[11px] text-mk-muted truncate">Telegram · FB · IG · TikTok</p>
+                        </div>
+                      </div>
+                      <ArrowRight className="h-4 w-4 text-mk-muted group-hover:text-mk-primary shrink-0" aria-hidden="true" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('banner')}
+                      className="p-4 rounded-xl border border-mk-border hover:border-mk-primary bg-mk-bg/60 hover:bg-white text-left flex items-center justify-between gap-3 transition-all cursor-pointer group"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="h-9 w-9 rounded-lg bg-red-50 text-red-600 flex items-center justify-center shrink-0">
+                          <MonitorPlay className="h-4 w-4" aria-hidden="true" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-mk-text truncate">{isAm ? 'ባነር እና YouTube ቪዲዮ' : 'Banner & YouTube Video'}</p>
+                          <p className="text-[11px] text-mk-muted truncate">{isAm ? 'አውቶ ስላይድ ደቂቃ እና ቪዲዮ' : 'Auto-slide timing & autoplay'}</p>
                         </div>
                       </div>
                       <ArrowRight className="h-4 w-4 text-mk-muted group-hover:text-mk-primary shrink-0" aria-hidden="true" />
@@ -1567,6 +1641,16 @@ export function DashboardHub({
         />
       )}
 
+      {/* TAB: ADMIN BANNER & YOUTUBE VIDEO */}
+      {currentTab === 'banner' && isRealStaff && onSaveBannerSettings && (
+        <AdminBannerManager
+          lang={lang}
+          bannerSettings={snapshot.platformSettings.bannerSettings ?? DEFAULT_BANNER_SETTINGS}
+          onSaveBannerSettings={onSaveBannerSettings}
+          onUploadBannerImage={onUploadBannerImage}
+        />
+      )}
+
       {/* TAB: ADMIN SYSTEM & AUDIT */}
       {currentTab === 'system' && isRealStaff && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -1692,6 +1776,31 @@ export function DashboardHub({
             </form>
           </section>
         </div>
+      )}
+      {/* TAB: MERCHANT SHOP PROFORMA */}
+      {currentTab === 'proforma_merchant' && (effectiveRole === 'merchant' || isRealStaff) && onQuoteProforma && onRespondProforma && (
+        <ProformaManager
+          lang={lang}
+          targetType="merchant"
+          proformas={allProformas}
+          currentUser={currentUser}
+          isStaff={isRealStaff}
+          onQuoteProforma={onQuoteProforma}
+          onRespondProforma={onRespondProforma}
+        />
+      )}
+
+      {/* TAB: ENTERPRISE ORGANIZATION RFQ */}
+      {currentTab === 'proforma_enterprise' && (effectiveRole === 'enterprise' || isRealStaff) && onQuoteProforma && onRespondProforma && (
+        <ProformaManager
+          lang={lang}
+          targetType="enterprise"
+          proformas={allProformas}
+          currentUser={currentUser}
+          isStaff={isRealStaff}
+          onQuoteProforma={onQuoteProforma}
+          onRespondProforma={onRespondProforma}
+        />
       )}
     </div>
   );

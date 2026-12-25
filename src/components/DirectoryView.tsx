@@ -1,4 +1,4 @@
-import { Building2, CheckCircle2, MapPin, Phone, Star, Store } from 'lucide-react';
+import { Building2, CheckCircle2, FileSpreadsheet, MapPin, Phone, Star, Store } from 'lucide-react';
 import type { BranchItem, LanguageCode, ListingItem, LocationNode } from '../types';
 import { CATALOG_STRINGS } from '../i18n/catalogStrings';
 import { BUSINESS_STRINGS } from '../i18n/businessStrings';
@@ -12,6 +12,7 @@ interface DirectoryViewProps {
   locations: LocationNode[];
   branches: BranchItem[];
   onViewSellerListings: (sellerId: string, sellerName: string) => void;
+  onRequestProforma: (sellerId: string, sellerName: string, targetType: 'merchant' | 'enterprise') => void;
   onOpenBusinessSignup: () => void;
 }
 
@@ -40,6 +41,7 @@ export function DirectoryView({
   locations,
   branches,
   onViewSellerListings,
+  onRequestProforma,
   onOpenBusinessSignup,
 }: DirectoryViewProps) {
   const cs = CATALOG_STRINGS[lang];
@@ -137,6 +139,45 @@ export function DirectoryView({
         </button>
       </div>
 
+      {/* Distinct Proforma Feature Banner for Merchants vs Organizations */}
+      <div
+        className={`rounded-2xl border p-4 flex flex-wrap items-center justify-between gap-3 ${
+          initialTab === 'organizations'
+            ? 'bg-[#E9F5EE]/75 border-[#B7DFC7]'
+            : 'bg-[#FFF1E8]/75 border-[#F5CEB8]'
+        }`}
+      >
+        <div className="flex items-start gap-3 max-w-2xl">
+          <div
+            className={`h-10 w-10 rounded-xl flex items-center justify-center text-white shrink-0 ${
+              initialTab === 'organizations' ? 'bg-mk-secondary' : 'bg-mk-primary'
+            }`}
+          >
+            <FileSpreadsheet className="h-5 w-5" aria-hidden="true" />
+          </div>
+          <div>
+            <p className="text-sm font-bold text-mk-text">
+              {initialTab === 'organizations'
+                ? lang === 'am' || lang === 'ti'
+                  ? 'ለድርጅቶች ሕጋዊ ፕሮፎርማ (B2B RFQ) ይጠይቁ'
+                  : 'Request Official B2B Proforma (RFQ)'
+                : lang === 'am' || lang === 'ti'
+                  ? 'ለመርቸንት ሱቆች የእቃ ዋጋ (ፕሮፎርማ) ይጠይቁ'
+                  : 'Request Shop Price Quote (Proforma)'}
+            </p>
+            <p className="text-xs text-mk-body leading-relaxed mt-0.5">
+              {initialTab === 'organizations'
+                ? lang === 'am' || lang === 'ti'
+                  ? 'የድርጅትዎን ስም፣ TIN፣ የእቃ ዝርዝርና የክፍያ/ማስረከቢያ ውል ይላኩ — 15% VAT የጨመረ እና የሚታተም ፕሮፎርማ ይቀበሉ።'
+                  : 'Submit company name, TIN, item specs, and payment/delivery terms to receive a 15% VAT printable proforma invoice.'
+                : lang === 'am' || lang === 'ti'
+                  ? 'የሚፈልጓቸውን እቃዎች እና ብዛት ለሱቁ ይፃፉ — ሱቁ የእቃዎቹን መገኘት፣ ዋጋ፣ ቅናሽ እና ማድረሻ ሞልቶ ይመልስልዎታል።'
+                  : 'List the items and quantities you need — the shop replies with stock status, pricing, discounts, and delivery fees.'}
+            </p>
+          </div>
+        </div>
+      </div>
+
       {activeList.length === 0 ? (
         <div className="bg-white rounded-xl border border-mk-border p-10 text-center">
           <p className="text-sm font-medium text-mk-muted">
@@ -202,23 +243,45 @@ export function DirectoryView({
                   </p>
                 </div>
 
-                <div className="mt-auto pt-3 border-t border-mk-divider flex items-center gap-2">
+                <div className="mt-auto pt-3 border-t border-mk-divider flex flex-col gap-2">
                   <button
                     type="button"
-                    onClick={() => onViewSellerListings(profile.id, profile.name)}
-                    className="flex-1 min-h-[38px] px-3 py-1.5 rounded-lg bg-mk-primary text-white text-xs font-semibold hover:bg-mk-primary-hover transition-colors cursor-pointer"
+                    onClick={() => onRequestProforma(profile.id, profile.name, profile.role)}
+                    className={`w-full min-h-[38px] px-3 py-1.5 rounded-lg text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                      profile.role === 'enterprise'
+                        ? 'bg-mk-secondary hover:opacity-95'
+                        : 'bg-mk-primary hover:bg-mk-primary-hover'
+                    }`}
                   >
-                    {cs.viewListingsBtn}
+                    <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>
+                      {profile.role === 'enterprise'
+                        ? lang === 'am' || lang === 'ti'
+                          ? 'የድርጅት ፕሮፎርማ (RFQ) ጠይቅ'
+                          : 'Request B2B Proforma (RFQ)'
+                        : lang === 'am' || lang === 'ti'
+                          ? 'ፕሮፎርማ ጠይቅ'
+                          : 'Request Proforma'}
+                    </span>
                   </button>
-                  {cleanPhone && (
-                    <a
-                      href={`tel:${cleanPhone}`}
-                      className="min-h-[38px] px-3 py-1.5 rounded-lg border border-mk-border-strong text-xs font-medium text-mk-body hover:border-mk-primary hover:text-mk-primary inline-flex items-center gap-1.5"
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onViewSellerListings(profile.id, profile.name)}
+                      className="flex-1 min-h-[36px] px-3 py-1.5 rounded-lg border border-mk-border-strong bg-white text-mk-text text-xs font-semibold hover:border-mk-primary transition-colors cursor-pointer"
                     >
-                      <Phone className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{cs.callShopBtn}</span>
-                    </a>
-                  )}
+                      {cs.viewListingsBtn}
+                    </button>
+                    {cleanPhone && (
+                      <a
+                        href={`tel:${cleanPhone}`}
+                        className="min-h-[36px] px-3 py-1.5 rounded-lg border border-mk-border-strong text-xs font-medium text-mk-body hover:border-mk-primary hover:text-mk-primary inline-flex items-center gap-1.5"
+                      >
+                        <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{cs.callShopBtn}</span>
+                      </a>
+                    )}
+                  </div>
                 </div>
               </article>
             );

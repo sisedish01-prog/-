@@ -1,7 +1,9 @@
-const CACHE_NAME = 'maraki-gebeya-v2';
+const CACHE_NAME = 'maraki-gebeya-v3';
 const APP_SHELL = [
   '/',
   '/manifest.json',
+  '/assets/maraki-logo.png',
+  '/favicon.ico',
   '/pwa-192x192.png',
   '/pwa-512x512.png',
   '/apple-touch-icon.png',

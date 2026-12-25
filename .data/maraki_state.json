@@ -734,7 +734,7 @@
       "locationLabel": "Addis Ababa · CMC",
       "images": [],
       "featured": false,
-      "views": 151,
+      "views": 152,
       "leadsCount": 16,
       "attributes": {
         "condition": "new",
@@ -1557,7 +1557,35 @@
         "channelUrl": "https://www.tiktok.com/@marakigebeya",
         "enabled": false
       }
-    ]
+    ],
+    "bannerSettings": {
+      "autoSlideEnabled": true,
+      "slideIntervalSec": 8,
+      "includeLatestListings": true,
+      "latestListingsCount": 4,
+      "slides": [
+        {
+          "id": "bnr-default-1",
+          "kind": "image",
+          "titleAm": "የኢትዮጵያ ታማኝ የመገበያያ መድረክ",
+          "titleEn": "Trusted Trade Across Ethiopia",
+          "subtitleAm": "0% ኮሚሽን · ቀጥታ ከተረጋገጡ ሻጮች",
+          "subtitleEn": "0% commission · Direct verified sellers",
+          "mediaUrl": "/src/assets/images/hero_addis_marketplace_1797771892870.jpg",
+          "active": true
+        },
+        {
+          "id": "bnr-default-2",
+          "kind": "image",
+          "titleAm": "የሀገር ውስጥ ንግድ እና የቡና ባህል",
+          "titleEn": "Local Commerce & Ethiopian Heritage",
+          "subtitleAm": "አዲስ አበባ እና በሁሉም የኢትዮጵያ ከተሞች",
+          "subtitleEn": "Addis Ababa & cities nationwide",
+          "mediaUrl": "/src/assets/images/listing_habesha_coffee_1797771892559.jpg",
+          "active": true
+        }
+      ]
+    }
   },
   "socialQueue": [
     {

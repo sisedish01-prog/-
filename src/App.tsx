@@ -8,6 +8,7 @@ import {
   Heart,
   Home,
   LayoutDashboard,
+  LayoutGrid,
   Lock,
   LogIn,
   LogOut,
@@ -29,6 +30,7 @@ import type {
   ApiEnvelope,
   AppSnapshot,
   AuthUser,
+  BannerSettings,
   LanguageCode,
   ListingAttributes,
   ListingItem,
@@ -38,11 +40,14 @@ import type {
   OfflineDraft,
   PaymentMethod,
   PlanOption,
+  ProformaLineItem,
+  ProformaRequest,
+  ProformaTargetType,
   SocialChannelConfig,
   SocialPlatform,
   UserRole,
 } from './types';
-import { HERO_BANNER_IMAGE, MARKET_CATEGORIES, createInitialSeed } from './data/seed';
+import { DEFAULT_BANNER_SETTINGS, MARKET_CATEGORIES, createInitialSeed } from './data/seed';
 import { LANGUAGE_LABELS, TRANSLATIONS } from './i18n/translations';
 import { UI_STRINGS, localizeListingType, localizeStatus } from './i18n/uiStrings';
 import { SERVICE_STRINGS, localizeSubcategoryLabel } from './i18n/serviceStrings';
@@ -67,6 +72,10 @@ import { AuthModal } from './components/AuthModal';
 import { NotificationBell } from './components/NotificationBell';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { LocationCombobox } from './components/LocationCombobox';
+import { HeroBannerCarousel } from './components/HeroBannerCarousel';
+import { LatestListingsSlider } from './components/LatestListingsSlider';
+import { ProformaModal, type ProformaModalTarget } from './components/ProformaModal';
+import { CATEGORY_BROWSER_COPY, CategoryBrowserModal } from './components/CategoryBrowserModal';
 
 type ViewMode = 'explore' | 'detail' | 'directory' | 'saved' | 'messages' | 'dashboard' | 'plans' | 'compose';
 type ThemeCode = 'merkato' | 'emerald';
@@ -76,7 +85,6 @@ const LANG_KEY = 'maraki_lang_v1';
 const THEME_KEY = 'maraki_theme_v1';
 const READ_NOTIFS_KEY = 'maraki_read_notifs_v1';
 const ALERT_FILTER_KEY = 'maraki_alert_filter_v1';
-const HERO_COFFEE_IMAGE = '/src/assets/images/listing_habesha_coffee_1797771892559.jpg';
 const SEARCH_BUTTON_LABELS: Record<LanguageCode, string> = {
   am: 'ፈልግ',
   en: 'Search',
@@ -184,9 +192,11 @@ export default function App() {
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
   const [showMoreFilters, setShowMoreFilters] = useState(false);
+  const [showCategoryBrowser, setShowCategoryBrowser] = useState(false);
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [shopsOnly, setShopsOnly] = useState(false);
   const [directoryTab, setDirectoryTab] = useState<'merchants' | 'organizations'>('merchants');
+  const [proformaTarget, setProformaTarget] = useState<ProformaModalTarget | null>(null);
   const [sellerFilter, setSellerFilter] = useState<{ id: string; name: string } | null>(null);
   const [sortBy, setSortBy] = useState<'newest' | 'price_asc' | 'price_desc' | 'most_viewed'>('newest');
   const [visibleLimit, setVisibleLimit] = useState(12);
@@ -306,7 +316,7 @@ export default function App() {
               try {
                 new Notification(notif.title, {
                   body: notif.body,
-                  icon: '/icons/icon-192.png',
+                  icon: '/pwa-192x192.png',
                 });
               } catch {
                 // ignore notification constructor errors on restricted devices
@@ -316,6 +326,23 @@ export default function App() {
         } catch {
           // ignore malformed event payload
         }
+      });
+      source.addEventListener('banner_updated', (evt) => {
+        try {
+          const updated = JSON.parse((evt as MessageEvent).data) as BannerSettings;
+          setSnapshot((prev) => ({
+            ...prev,
+            platformSettings: {
+              ...prev.platformSettings,
+              bannerSettings: updated,
+            },
+          }));
+        } catch {
+          refreshBootstrap();
+        }
+      });
+      source.addEventListener('proforma_updated', () => {
+        refreshBootstrap();
       });
     } catch {
       // ignore EventSource errors
@@ -988,6 +1015,67 @@ export default function App() {
     }
   }
 
+  async function handleSaveBannerSettings(payload: BannerSettings) {
+    try {
+      const res = await authFetch('/api/v1/admin/banner', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const json = (await res.json()) as ApiEnvelope<BannerSettings>;
+      if (!res.ok || !json.success) return { ok: false, error: json.error?.message };
+      setSnapshot((prev) => ({
+        ...prev,
+        platformSettings: {
+          ...prev.platformSettings,
+          bannerSettings: json.data,
+        },
+      }));
+      showToast(isAm ? 'የባነር እና የYouTube ቪዲዮ ቅንብሮች ተቀምጠዋል።' : 'Banner settings saved.');
+      return { ok: true };
+    } catch {
+      return { ok: false, error: ui.toastOfflineAction };
+    }
+  }
+
+  async function handleUploadBannerImage(file: File): Promise<{ ok: boolean; url?: string; error?: string }> {
+    const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+    if (!allowed.includes(file.type)) {
+      return {
+        ok: false,
+        error: isAm
+          ? 'የሚፈቀዱት የፎቶ ዓይነቶች JPG, PNG, WebP ወይም GIF ብቻ ናቸው።'
+          : 'Only JPG, PNG, WebP, or GIF images are allowed.',
+      };
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      return {
+        ok: false,
+        error: isAm ? 'የፎቶው መጠን ከ 5MB መብለጥ የለበትም።' : 'Image size must be 5MB or less.',
+      };
+    }
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => (typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('read_error')));
+        reader.onerror = () => reject(new Error('read_error'));
+        reader.readAsDataURL(file);
+      });
+      const res = await authFetch('/api/v1/admin/banner/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dataUrl }),
+      });
+      const json = (await res.json()) as ApiEnvelope<{ url: string }>;
+      if (!res.ok || !json.success || !json.data?.url) {
+        return { ok: false, error: json.error?.message };
+      }
+      return { ok: true, url: json.data.url };
+    } catch {
+      return { ok: false, error: ui.toastOfflineAction };
+    }
+  }
+
   async function handleAddBranch(payload: { name: string; location: string; manager: string }) {
     const res = await authFetch('/api/v1/enterprise/branches', {
       method: 'POST',
@@ -1045,6 +1133,81 @@ export default function App() {
     if (res.ok) {
       await refreshBootstrap();
       showToast(`${ui.toastAppPrefix} ${localizeStatus(status, ui)}`);
+    }
+  }
+
+  async function handleCreateProforma(payload: {
+    targetType: ProformaTargetType;
+    sellerId: string;
+    sellerName: string;
+    requesterName: string;
+    requesterPhone: string;
+    requesterEmail?: string;
+    requesterCompany?: string;
+    requesterTin?: string;
+    title: string;
+    notes?: string;
+    deliveryLocation?: string;
+    neededByDate?: string;
+    paymentTerms?: string;
+    deliveryTerms?: string;
+    includeVat?: boolean;
+    items: Omit<ProformaLineItem, 'id'>[];
+  }): Promise<ProformaRequest> {
+    const res = await authFetch('/api/v1/proformas', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const json = (await res.json()) as ApiEnvelope<ProformaRequest>;
+    if (!res.ok || !json.success || !json.data) {
+      throw new Error(json.error?.message || (isAm ? 'ፕሮፎርማውን መላክ አልተቻለም።' : 'Could not send proforma request.'));
+    }
+    await refreshBootstrap();
+    showToast(isAm ? `የፕሮፎርማ ጥያቄ ተልኳል (${json.data.referenceCode})` : `Proforma sent (${json.data.referenceCode})`);
+    return json.data;
+  }
+
+  async function handleQuoteProforma(
+    id: string,
+    payload: {
+      items: { id: string; unitPriceEtb: number; available: boolean; itemNote?: string }[];
+      includeVat: boolean;
+      discountEtb: number;
+      deliveryFeeEtb: number;
+      validUntil?: string;
+      sellerTin?: string;
+      quoteReference?: string;
+      sellerNote?: string;
+    }
+  ): Promise<ProformaRequest> {
+    const res = await authFetch(`/api/v1/proformas/${id}/quote`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const json = (await res.json()) as ApiEnvelope<ProformaRequest>;
+    if (!res.ok || !json.success || !json.data) {
+      throw new Error(json.error?.message || (isAm ? 'ዋጋውን መላክ አልተቻለም።' : 'Could not send quote.'));
+    }
+    await refreshBootstrap();
+    showToast(isAm ? `ፕሮፎርማ ዋጋ ተልኳል (${json.data.referenceCode})` : `Quote sent (${json.data.referenceCode})`);
+    return json.data;
+  }
+
+  async function handleRespondProforma(id: string, status: 'accepted' | 'declined' | 'cancelled'): Promise<void> {
+    const res = await authFetch(`/api/v1/proformas/${id}/respond`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+    });
+    if (res.ok) {
+      await refreshBootstrap();
+      showToast(
+        isAm
+          ? status === 'accepted' ? 'ፕሮፎርማውን ተቀብለዋል' : 'ፕሮፎርማው ተዘምኗል'
+          : `Proforma marked ${status}`
+      );
     }
   }
 
@@ -1155,6 +1318,13 @@ export default function App() {
   ];
 
   const plansEnabled = snapshot.platformSettings?.plansEnabled !== false;
+  const bannerSettings = snapshot.platformSettings?.bannerSettings ?? DEFAULT_BANNER_SETTINGS;
+  const latestActiveListings = useMemo(() => {
+    return snapshot.listings
+      .filter((l) => l.status === 'active')
+      .slice()
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }, [snapshot.listings]);
   const navItems: { id: ViewMode; label: string }[] = [
     { id: 'explore', label: t.navExplore },
     { id: 'saved', label: t.navSaved },
@@ -1194,19 +1364,16 @@ export default function App() {
               isEmerald ? 'text-white' : 'text-mk-primary'
             }`}
           >
-            {isEmerald ? (
-              <svg viewBox="0 0 24 16" className="h-4 w-6 rounded-[2px] shrink-0 ring-1 ring-white/30" aria-hidden="true">
-                <rect width="24" height="5.34" fill="#078930" />
-                <rect y="5.33" width="24" height="5.34" fill="#FCDD09" />
-                <rect y="10.66" width="24" height="5.34" fill="#DA121A" />
-                <circle cx="12" cy="8" r="3" fill="#0F47AF" />
-              </svg>
-            ) : (
-              <svg viewBox="0 0 36 32" className="h-7 w-8 shrink-0" aria-hidden="true">
-                <path d="M2 29V4h7l9 14 9-14h7v25h-6.5V14.5L18 28.5 8.5 14.5V29H2z" fill="#D9480F" />
-                <path d="M27 4h7l-7 10V4z" fill="#F59E0B" />
-              </svg>
-            )}
+            <img
+              src="/assets/maraki-logo.png"
+              alt=""
+              width={36}
+              height={36}
+              className={`h-9 w-9 rounded-lg object-cover bg-white shrink-0 ${
+                isEmerald ? 'ring-1 ring-white/25 shadow-sm' : 'ring-1 ring-black/10'
+              }`}
+              aria-hidden="true"
+            />
             <span>{t.brand}</span>
           </button>
 
@@ -1323,133 +1490,116 @@ export default function App() {
         {view === 'explore' && (
           <div className="space-y-6 sm:space-y-8">
             <section className="relative grid grid-cols-1 lg:grid-cols-12 items-stretch rounded-2xl bg-gradient-to-br from-mk-primary-hover via-mk-primary to-mk-primary-end hero-shadow">
-              <div className={`relative z-20 flex flex-col justify-between gap-5 ${isEmerald ? 'lg:col-span-8 p-5 sm:p-8' : 'lg:col-span-7 p-6 sm:p-9 lg:pr-12 gap-6'}`}>
-                <div className="space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="relative z-20 flex flex-col justify-between gap-3 sm:gap-6 lg:col-span-7 p-3.5 sm:p-9 lg:pr-12">
+                <div className="space-y-1.5 sm:space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-2.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <div className="inline-flex items-center gap-1 p-0.5 bg-white/15 backdrop-blur-sm rounded-lg border border-white/20" role="group" aria-label={THEME_LABELS[lang].aria}>
                         <button
                           type="button"
                           onClick={() => setTheme('merkato')}
-                          className={`inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 sm:py-1 text-[11px] sm:text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                             !isEmerald ? 'bg-white text-[#D9480F]' : 'text-white/90 hover:bg-white/15'
                           }`}
                         >
-                          <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-[#D9480F] ring-1 ring-white/40" />
+                          <span aria-hidden="true" className="h-2 w-2 sm:h-2.5 sm:w-2.5 rounded-full bg-[#D9480F] ring-1 ring-white/40" />
                           <span>{THEME_LABELS[lang].merkato}</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => setTheme('emerald')}
-                          className={`inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 sm:py-1 text-[11px] sm:text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                             isEmerald ? 'bg-white text-[#0D683A]' : 'text-white/90 hover:bg-white/15'
                           }`}
                         >
-                          <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-[#0D683A] ring-1 ring-white/40" />
+                          <span aria-hidden="true" className="h-2 w-2 sm:h-2.5 sm:w-2.5 rounded-full bg-[#0D683A] ring-1 ring-white/40" />
                           <span>{THEME_LABELS[lang].emerald}</span>
                         </button>
                       </div>
                     </div>
 
-                    <button type="button" onClick={() => setSimulatedOffline((prev) => !prev)} className="text-xs text-white/90 hover:text-white underline-offset-2 hover:underline cursor-pointer whitespace-nowrap">
+                    <button type="button" onClick={() => setSimulatedOffline((prev) => !prev)} className="text-[11px] sm:text-xs text-white/90 hover:text-white underline-offset-2 hover:underline cursor-pointer whitespace-nowrap">
                       {isOffline ? t.goOnline : t.simulateOffline}
                     </button>
                   </div>
 
-                  <h1 className="text-2xl sm:text-4xl lg:text-[40px] font-extrabold tracking-tight text-white leading-[1.15] max-w-xl">
+                  <h1 className="text-[19px] sm:text-4xl lg:text-[40px] font-extrabold tracking-tight text-white leading-[1.2] sm:leading-[1.15] max-w-xl">
                     {t.heroTitle}
                   </h1>
-                  <p className="text-xs sm:text-[15px] text-white/90 max-w-xl leading-relaxed">
+                  <p className="text-[11px] sm:text-[15px] text-white/90 max-w-xl leading-snug sm:leading-relaxed line-clamp-2 sm:line-clamp-none">
                     {t.heroSubtitle}
                   </p>
                 </div>
 
-                <div className="space-y-2">
+                <div className="space-y-1.5 sm:space-y-2">
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
                       document.getElementById('marketplace-results')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                     }}
-                    className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-0 bg-white rounded-xl p-1.5 shadow-[0_10px_24px_-12px_rgba(20,35,28,0.28)]"
+                    className="flex flex-col sm:flex-row items-stretch sm:items-center gap-1 sm:gap-0 bg-white rounded-xl p-1 sm:p-1.5 shadow-[0_10px_24px_-12px_rgba(20,35,28,0.28)]"
                   >
                     <div className="relative flex-1 min-w-0">
-                      <Search className="h-4 w-4 text-mk-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                      <Search className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-mk-muted absolute left-2.5 sm:left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                       <input
                         type="search"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         aria-label={t.searchPlaceholder}
                         placeholder={t.searchPlaceholder}
-                        className="w-full min-h-[42px] pl-9 pr-3 rounded-lg bg-transparent text-sm text-mk-text placeholder:text-mk-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mk-primary"
+                        className="w-full min-h-[36px] sm:min-h-[42px] pl-8 sm:pl-9 pr-2.5 sm:pr-3 rounded-lg bg-transparent text-xs sm:text-sm text-mk-text placeholder:text-mk-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mk-primary"
                       />
                     </div>
                     <span className="hidden sm:block h-6 w-px bg-mk-border mx-1 shrink-0" aria-hidden="true" />
-                    <div className="relative sm:w-56 shrink-0">
-                      <LocationCombobox
-                        id="hero-location-filter"
-                        lang={lang}
-                        locations={snapshot.locations}
-                        valueId={locationFilter}
-                        customLabel={locationQuery}
-                        mode="filter"
-                        allLabel={t.allLocations}
-                        ariaLabel={t.allLocations}
-                        inputClassName="min-h-[42px] rounded-lg bg-transparent text-sm text-mk-text placeholder:text-mk-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mk-primary"
-                        onChange={({ locationId: nextId, customLabel: nextCustom }) => {
-                          setLocationFilter(nextId);
-                          setLocationQuery(nextCustom);
-                        }}
-                      />
+                    <div className="flex items-center gap-1 border-t border-mk-border/60 pt-1 sm:contents sm:border-t-0 sm:pt-0">
+                      <div className="relative flex-1 min-w-0 sm:flex-none sm:w-56 sm:shrink-0">
+                        <LocationCombobox
+                          id="hero-location-filter"
+                          lang={lang}
+                          locations={snapshot.locations}
+                          valueId={locationFilter}
+                          customLabel={locationQuery}
+                          mode="filter"
+                          allLabel={t.allLocations}
+                          ariaLabel={t.allLocations}
+                          inputClassName="min-h-[36px] sm:min-h-[42px] rounded-lg bg-transparent text-xs sm:text-sm text-mk-text placeholder:text-mk-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mk-primary"
+                          onChange={({ locationId: nextId, customLabel: nextCustom }) => {
+                            setLocationFilter(nextId);
+                            setLocationQuery(nextCustom);
+                          }}
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        className="min-h-[36px] sm:min-h-[42px] px-4 sm:px-5 rounded-lg bg-mk-accent hover:bg-mk-accent-hover text-[#1F1612] text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer sm:ml-1"
+                      >
+                        {SEARCH_BUTTON_LABELS[lang]}
+                      </button>
                     </div>
-                    <button
-                      type="submit"
-                      className="min-h-[42px] px-5 rounded-lg bg-mk-accent hover:bg-mk-accent-hover text-[#1F1612] text-sm font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer sm:ml-1"
-                    >
-                      {SEARCH_BUTTON_LABELS[lang]}
-                    </button>
                   </form>
-                  <p className="text-xs text-mk-warn-bg font-medium">{t.zeroCommissionNote}</p>
+                  <p className="text-[10.5px] sm:text-xs text-mk-warn-bg font-medium leading-tight">{t.zeroCommissionNote}</p>
                 </div>
               </div>
 
-              {isEmerald ? (
-                <div className="hidden lg:block lg:col-span-4 relative min-h-full overflow-hidden rounded-r-2xl bg-mk-primary-hover">
-                  <img
-                    src={HERO_BANNER_IMAGE}
-                    alt={ui.heroImageAlt}
-                    referrerPolicy="no-referrer"
-                    className="h-full w-full object-cover object-center opacity-95"
-                  />
-                  <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-r from-mk-primary via-mk-primary/25 to-transparent" />
-                </div>
-              ) : (
-                <div className="lg:col-span-5 relative min-h-[210px] lg:min-h-full overflow-hidden rounded-b-2xl lg:rounded-b-none lg:rounded-r-2xl">
-                  <div
-                    aria-hidden="true"
-                    className="hidden lg:block absolute inset-y-0 -left-10 w-24 bg-mk-accent -skew-x-12 z-[1]"
-                  />
-                  <div className="relative h-full w-full lg:merkato-slash-panel bg-mk-primary-hover overflow-hidden">
-                    <img
-                      src={HERO_BANNER_IMAGE}
-                      alt={ui.heroImageAlt}
-                      referrerPolicy="no-referrer"
-                      className="h-full w-full object-cover object-center"
-                    />
-                    <div
-                      aria-hidden="true"
-                      className="hidden sm:block absolute inset-y-0 right-0 w-[44%] border-l-[5px] border-white merkato-photo-slice overflow-hidden shadow-lg"
-                    >
-                      <img
-                        src={HERO_COFFEE_IMAGE}
-                        alt=""
-                        referrerPolicy="no-referrer"
-                        className="h-full w-full object-cover"
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
+              <HeroBannerCarousel
+                lang={lang}
+                bannerSettings={bannerSettings}
+                latestListings={latestActiveListings}
+                heroImageAlt={ui.heroImageAlt}
+                onOpenListing={openListing}
+              />
             </section>
+
+            <LatestListingsSlider
+              lang={lang}
+              listings={latestActiveListings}
+              onOpenListing={openListing}
+              onSeeAll={() => {
+                setSortBy('newest');
+                setActiveType('all');
+                document.getElementById('marketplace-results')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }}
+            />
 
             {/* Category Scroller + Advanced Filters */}
             <section id="marketplace-results" className="space-y-4">
@@ -1480,6 +1630,40 @@ export default function App() {
                               {cat.label}
                             </span>
                           </button>
+                          {cat.id === 'all' && (
+                            <button
+                              type="button"
+                              onClick={() => setShowCategoryBrowser(true)}
+                              aria-haspopup="dialog"
+                              aria-expanded={showCategoryBrowser}
+                              className="flex flex-col items-center gap-1.5 shrink-0 min-w-[64px] sm:min-w-[74px] group cursor-pointer"
+                            >
+                              <span
+                                className={`h-12 w-12 sm:h-14 sm:w-14 rounded-full flex items-center justify-center transition-all border ${
+                                  showCategoryBrowser || subcategoryFilter !== 'all'
+                                    ? 'bg-mk-primary border-mk-primary text-white shadow-sm scale-105'
+                                    : 'bg-mk-primary-soft border-mk-border group-hover:border-mk-primary'
+                                }`}
+                              >
+                                <LayoutGrid
+                                  className={`h-5 w-5 sm:h-6 sm:w-6 ${
+                                    showCategoryBrowser || subcategoryFilter !== 'all' ? 'text-white' : 'text-mk-primary'
+                                  }`}
+                                  strokeWidth={2}
+                                  aria-hidden="true"
+                                />
+                              </span>
+                              <span
+                                className={`text-[11px] sm:text-xs leading-tight text-center whitespace-nowrap ${
+                                  showCategoryBrowser || subcategoryFilter !== 'all'
+                                    ? 'text-mk-primary font-bold'
+                                    : 'text-mk-body font-medium'
+                                }`}
+                              >
+                                {CATEGORY_BROWSER_COPY[lang].buttonLabel}
+                              </span>
+                            </button>
+                          )}
                           {isJobs && (
                             <>
                               <button
@@ -1571,6 +1755,22 @@ export default function App() {
                             <Icon className={`h-4 w-4 ${active ? 'text-white' : cat.iconColor}`} strokeWidth={2} aria-hidden="true" />
                             <span>{cat.label}</span>
                           </button>
+                          {cat.id === 'all' && (
+                            <button
+                              type="button"
+                              onClick={() => setShowCategoryBrowser(true)}
+                              aria-haspopup="dialog"
+                              aria-expanded={showCategoryBrowser}
+                              className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                                showCategoryBrowser || subcategoryFilter !== 'all'
+                                  ? 'bg-mk-primary-soft border border-mk-primary text-mk-primary shadow-sm'
+                                  : 'bg-white border border-mk-border-strong text-mk-text hover:border-mk-primary hover:text-mk-primary'
+                              }`}
+                            >
+                              <LayoutGrid className="h-4 w-4 text-mk-primary" strokeWidth={2} aria-hidden="true" />
+                              <span>{CATEGORY_BROWSER_COPY[lang].buttonLabel}</span>
+                            </button>
+                          )}
                           {isJobs && (
                             <>
                               <button
@@ -1820,6 +2020,9 @@ export default function App() {
             onReplyReview={handleReplyReview}
             onApplyJob={handleApplyJob}
             onReportListing={handleReportListing}
+            onRequestProforma={(sellerId, sellerName, targetType, itemName) =>
+              setProformaTarget({ sellerId, sellerName, targetType, initialItemName: itemName })
+            }
           />
         )}
 
@@ -1921,6 +2124,9 @@ export default function App() {
               setView('explore');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
+            onRequestProforma={(sellerId, sellerName, targetType) =>
+              setProformaTarget({ sellerId, sellerName, targetType })
+            }
             onOpenBusinessSignup={() => {
               setActiveRole('merchant');
               setView('plans');
@@ -1991,6 +2197,10 @@ export default function App() {
               onQueueSocialPost={handleQueueSocialPost}
               onUpdateSocialStatus={handleUpdateSocialStatus}
               onDeleteSocialPost={handleDeleteSocialPost}
+              onSaveBannerSettings={handleSaveBannerSettings}
+              onUploadBannerImage={handleUploadBannerImage}
+              onQuoteProforma={handleQuoteProforma}
+              onRespondProforma={handleRespondProforma}
             />
           ) : (
             <div className="max-w-lg mx-auto my-10 bg-white rounded-2xl border border-mk-border p-8 text-center space-y-4">
@@ -2031,13 +2241,7 @@ export default function App() {
           <p>{t.footerDisclaimer}</p>
           <div className="flex items-center gap-5">
             <PWAInstallButton lang={lang} />
-            <button type="button" onClick={() => setInfoModal('docs')} className="hover:text-mk-primary cursor-pointer">{t.architectureDocs}</button>
             <button type="button" onClick={() => setInfoModal('policies')} className="hover:text-mk-primary cursor-pointer">{t.policies}</button>
-            {canAccessDashboard ? (
-              <button type="button" onClick={() => setView('dashboard')} className="hover:text-mk-primary cursor-pointer">{t.support}</button>
-            ) : (
-              <button type="button" onClick={() => setInfoModal('docs')} className="hover:text-mk-primary cursor-pointer">{t.support}</button>
-            )}
           </div>
         </div>
       </footer>
@@ -2124,6 +2328,29 @@ export default function App() {
       )}
 
       <InfoModal lang={lang} mode={infoModal} onClose={() => setInfoModal(null)} />
+      <CategoryBrowserModal
+        open={showCategoryBrowser}
+        lang={lang}
+        activeType={activeType}
+        activeSubcategory={subcategoryFilter}
+        listings={snapshot.listings}
+        onClose={() => setShowCategoryBrowser(false)}
+        onSelect={(nextType, nextSub) => {
+          setActiveType(nextType);
+          setSubcategoryFilter(nextSub);
+          setVisibleLimit(12);
+          document.getElementById('marketplace-results')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }}
+      />
+      {proformaTarget && (
+        <ProformaModal
+          lang={lang}
+          target={proformaTarget}
+          currentUser={currentUser}
+          onClose={() => setProformaTarget(null)}
+          onSubmit={handleCreateProforma}
+        />
+      )}
       <AuthModal
         lang={lang}
         open={authModalOpen}

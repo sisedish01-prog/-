@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
+  FileSpreadsheet,
   Flag,
   Heart,
   MapPin,
@@ -49,6 +50,7 @@ interface ListingDetailProps {
   onReplyReview: (reviewId: string, reply: string) => Promise<void>;
   onApplyJob: (listingId: string, payload: { applicantName: string; phone: string; cvReference: string; coverNote: string }) => Promise<{ ok: boolean; error?: string }>;
   onReportListing: (listingId: string, reason: string, details: string) => Promise<void>;
+  onRequestProforma?: (sellerId: string, sellerName: string, targetType: 'merchant' | 'enterprise', itemName?: string) => void;
 }
 
 export function ListingDetail({
@@ -72,6 +74,7 @@ export function ListingDetail({
   onReplyReview,
   onApplyJob,
   onReportListing,
+  onRequestProforma,
 }: ListingDetailProps) {
   const ui = UI_STRINGS[lang];
   const ss = SERVICE_STRINGS[lang];
@@ -436,6 +439,36 @@ export function ListingDetail({
                   {phoneRevealed ? formatEthiopianPhone(listing.seller.phone) : `${t.revealPhone} (${maskPhoneNumber(listing.seller.phone)})`}
                 </span>
               </button>
+
+              {(listing.seller.role === 'merchant' || listing.seller.role === 'enterprise') && onRequestProforma && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onRequestProforma(
+                      listing.seller.id,
+                      listing.seller.orgName || listing.seller.name,
+                      listing.seller.role as 'merchant' | 'enterprise',
+                      displayTitle
+                    )
+                  }
+                  className={`w-full min-h-[42px] rounded-lg border font-bold text-sm transition-colors inline-flex items-center justify-center gap-2 cursor-pointer ${
+                    listing.seller.role === 'enterprise'
+                      ? 'border-mk-secondary bg-[#E9F5EE] text-mk-secondary hover:bg-[#d8efe2]'
+                      : 'border-mk-primary bg-[#FFF1E8] text-mk-primary hover:bg-[#ffe3d1]'
+                  }`}
+                >
+                  <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
+                  <span>
+                    {listing.seller.role === 'enterprise'
+                      ? lang === 'am' || lang === 'ti'
+                        ? 'የድርጅት ፕሮፎርማ (RFQ) ጠይቅ'
+                        : 'Request B2B Proforma (RFQ)'
+                      : lang === 'am' || lang === 'ti'
+                        ? 'ፕሮፎርማ ጠይቅ (ዋጋ ዝርዝር)'
+                        : 'Request Proforma Quote'}
+                  </span>
+                </button>
+              )}
 
               <div className="grid grid-cols-3 gap-2">
                 <a

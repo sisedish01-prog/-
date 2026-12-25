@@ -29,6 +29,11 @@ import type { LanguageCode, ListingType } from '../types';
 import { UI_STRINGS } from '../i18n/uiStrings';
 import { SERVICE_STRINGS } from '../i18n/serviceStrings';
 import { CATALOG_STRINGS } from '../i18n/catalogStrings';
+import { MARKET_CATEGORIES } from '../data/seed';
+
+const SUBCATEGORY_FALLBACK_MAP = new Map<string, { labelAm: string; labelEn: string }>(
+  MARKET_CATEGORIES.flatMap((c) => c.subcategories.map((s) => [s.id, { labelAm: s.labelAm, labelEn: s.labelEn }]))
+);
 
 interface ListingVisualProps {
   src?: string;
@@ -113,6 +118,7 @@ export function ListingVisual({
   const meta = TYPE_META[listingType] ?? TYPE_META.sales;
   const subMeta = subcategoryId ? SERVICE_SUB_META[subcategoryId] : undefined;
   const Icon = subMeta?.Icon ?? meta.Icon;
+  const subFallback = subcategoryId ? SUBCATEGORY_FALLBACK_MAP.get(subcategoryId) : undefined;
   const label =
     subcategoryId && SERVICE_STRINGS[lang].subcategories[subcategoryId]
       ? SERVICE_STRINGS[lang].subcategories[subcategoryId]
@@ -120,9 +126,11 @@ export function ListingVisual({
         ? cs.bookSubcategories[subcategoryId]
         : subcategoryLabel?.trim()
           ? subcategoryLabel.trim()
-          : meta.key === 'books'
-            ? cs.visBooks
-            : ui[meta.key];
+          : subFallback
+            ? (lang === 'am' || lang === 'ti' ? subFallback.labelAm : subFallback.labelEn)
+            : meta.key === 'books'
+              ? cs.visBooks
+              : ui[meta.key];
 
   if (!src || failed) {
     return (

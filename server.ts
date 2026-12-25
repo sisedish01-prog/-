@@ -9,6 +9,8 @@ import type {
   AppSnapshot,
   AuditLogEntry,
   AuthUser,
+  BannerSettings,
+  BannerSlide,
   BranchItem,
   InventoryItem,
   JobApplicationItem,
@@ -19,6 +21,9 @@ import type {
   PaymentProofItem,
   PlanOption,
   PlatformSettings,
+  ProformaLineItem,
+  ProformaRequest,
+  ProformaTargetType,
   ReportItem,
   ReviewItem,
   SocialChannelConfig,
@@ -27,7 +32,15 @@ import type {
   SupportTicket,
   UserRole,
 } from './src/types.ts';
-import { ETHIOPIA_LOCATIONS, createInitialSeed } from './src/data/seed.ts';
+import { DEFAULT_BANNER_SETTINGS, ETHIOPIA_LOCATIONS, createInitialSeed } from './src/data/seed.ts';
+import { clampSlideDurationSec, extractYouTubeId, sanitizeBannerImageUrl } from './src/utils/youtube.ts';
+import {
+  MAX_PROFORMA_ITEMS,
+  calculateProformaTotals,
+  clampMoney,
+  clampQty,
+  generateProformaReference,
+} from './src/utils/proforma.ts';
 import { buildListingSearchText, detectRiskSignals, filterAndSortListings } from './src/utils/search.ts';
 import {
   checkPaymentProofDuplicates,
@@ -78,6 +91,7 @@ const DB_FILE = path.join(DATA_DIR, 'maraki_state.json');
 const USERS_FILE = path.join(DATA_DIR, 'maraki_users.json');
 const ORDERS_FILE = path.join(DATA_DIR, 'maraki_orders.json');
 const PRIVATE_META_FILE = path.join(DATA_DIR, 'maraki_private_meta.json');
+const BANNER_UPLOAD_DIR = path.resolve(DATA_DIR, 'banner_uploads');
 
 const isProd = process.env.NODE_ENV === 'production';
 
@@ -145,11 +159,16 @@ function loadState(): AppSnapshot {
         ? { ...item, subcategoryId: 'sub-tech-repair' }
         : item
     );
+    const existingLocIds = new Set(Array.isArray(parsed.locations) ? parsed.locations.map((loc) => loc.id) : []);
+    const mergedLocations =
+      Array.isArray(parsed.locations) && parsed.locations.length > 0
+        ? [...parsed.locations, ...seed.locations.filter((loc) => !existingLocIds.has(loc.id))]
+        : seed.locations;
     const merged: AppSnapshot = {
       ...seed,
       ...parsed,
       listings: [...normalizedListings, ...newSeedListings],
-      locations: Array.isArray(parsed.locations) && parsed.locations.length > 0 ? parsed.locations : seed.locations,
+      locations: mergedLocations,
       notifications: Array.isArray(parsed.notifications) ? parsed.notifications : seed.notifications,
       jobApplications: Array.isArray(parsed.jobApplications) ? parsed.jobApplications : seed.jobApplications,
       notificationPrefs: parsed.notificationPrefs ?? seed.notificationPrefs,
@@ -159,9 +178,31 @@ function loadState(): AppSnapshot {
             plansEnabled: typeof parsed.platformSettings.plansEnabled === 'boolean' ? parsed.platformSettings.plansEnabled : seed.platformSettings.plansEnabled,
             socialAutoQueue: typeof parsed.platformSettings.socialAutoQueue === 'boolean' ? parsed.platformSettings.socialAutoQueue : seed.platformSettings.socialAutoQueue,
             socialChannels: parsed.platformSettings.socialChannels,
+            bannerSettings: parsed.platformSettings.bannerSettings && Array.isArray(parsed.platformSettings.bannerSettings.slides)
+              ? {
+                  autoSlideEnabled: typeof parsed.platformSettings.bannerSettings.autoSlideEnabled === 'boolean'
+                    ? parsed.platformSettings.bannerSettings.autoSlideEnabled
+                    : DEFAULT_BANNER_SETTINGS.autoSlideEnabled,
+                  slideIntervalSec: clampSlideDurationSec(
+                    parsed.platformSettings.bannerSettings.slideIntervalSec,
+                    DEFAULT_BANNER_SETTINGS.slideIntervalSec
+                  ),
+                  includeLatestListings: typeof parsed.platformSettings.bannerSettings.includeLatestListings === 'boolean'
+                    ? parsed.platformSettings.bannerSettings.includeLatestListings
+                    : DEFAULT_BANNER_SETTINGS.includeLatestListings,
+                  latestListingsCount: Math.max(
+                    1,
+                    Math.min(10, Math.round(Number(parsed.platformSettings.bannerSettings.latestListingsCount) || DEFAULT_BANNER_SETTINGS.latestListingsCount))
+                  ),
+                  slides: parsed.platformSettings.bannerSettings.slides,
+                }
+              : DEFAULT_BANNER_SETTINGS,
           }
         : seed.platformSettings,
       socialQueue: Array.isArray(parsed.socialQueue) ? parsed.socialQueue : seed.socialQueue,
+      proformaRequests: Array.isArray(parsed.proformaRequests)
+        ? parsed.proformaRequests
+        : seed.proformaRequests ?? [],
     };
     if (newSeedListings.length > 0) saveJsonFile(DB_FILE, merged);
     return merged;
@@ -479,13 +520,24 @@ function sanitizedSnapshotForCaller(caller: StoredUser | null): AppSnapshot {
         ? db.plans.filter((p) => p.active !== false)
         : [],
     platformSettings: isStaff
-      ? db.platformSettings
+      ? {
+          ...db.platformSettings,
+          bannerSettings: db.platformSettings.bannerSettings ?? DEFAULT_BANNER_SETTINGS,
+        }
       : {
           plansEnabled: db.platformSettings.plansEnabled,
           socialAutoQueue: false,
           socialChannels: [],
+          bannerSettings: db.platformSettings.bannerSettings ?? DEFAULT_BANNER_SETTINGS,
         },
     socialQueue: isStaff ? db.socialQueue : [],
+    proformaRequests: isStaff
+      ? (db.proformaRequests ?? [])
+      : caller
+        ? (db.proformaRequests ?? []).filter(
+            (p) => p.sellerId === caller.id || p.requesterId === caller.id
+          )
+        : [],
   };
 }
 
@@ -2161,7 +2213,10 @@ async function startServer(): Promise<void> {
       next.socialChannels = VALID_SOCIAL_PLATFORMS.map((p) => updatedMap.get(p)!).filter(Boolean);
     }
 
-    db.platformSettings = next;
+    db.platformSettings = {
+      ...next,
+      bannerSettings: db.platformSettings.bannerSettings ?? DEFAULT_BANNER_SETTINGS,
+    };
     appendAudit(
       actor.name,
       'PLATFORM_SETTINGS_UPDATED',
@@ -2171,7 +2226,248 @@ async function startServer(): Promise<void> {
       { actorUserId: actor.id, ipAddress: extractClientIp(req), result: 'success' }
     );
     persistState(db);
-    sendJson(res, 200, { success: true, data: next, error: null });
+    sendJson(res, 200, { success: true, data: db.platformSettings, error: null });
+  });
+
+  // Admin: Banner & Auto-Slide YouTube Video Settings (Admin-only write, public read in bootstrap)
+  app.patch('/api/v1/admin/banner', requireAuth, requireAdmin, (req, res) => {
+    const actor = req.authUser!;
+    const current = db.platformSettings.bannerSettings ?? DEFAULT_BANNER_SETTINGS;
+
+    const autoSlideEnabled =
+      typeof req.body?.autoSlideEnabled === 'boolean'
+        ? req.body.autoSlideEnabled
+        : current.autoSlideEnabled;
+    const slideIntervalSec = clampSlideDurationSec(
+      req.body?.slideIntervalSec !== undefined ? req.body.slideIntervalSec : current.slideIntervalSec,
+      current.slideIntervalSec
+    );
+    const includeLatestListings =
+      typeof req.body?.includeLatestListings === 'boolean'
+        ? req.body.includeLatestListings
+        : current.includeLatestListings;
+    const rawCount = Number(req.body?.latestListingsCount ?? current.latestListingsCount);
+    const latestListingsCount = Number.isFinite(rawCount)
+      ? Math.max(1, Math.min(10, Math.round(rawCount)))
+      : current.latestListingsCount;
+
+    let slides: BannerSlide[] = current.slides.map((s) => ({ ...s }));
+    if (Array.isArray(req.body?.slides)) {
+      const sanitized: BannerSlide[] = [];
+      for (const raw of req.body.slides.slice(0, 20)) {
+        if (!raw || typeof raw !== 'object') continue;
+        const kind = raw.kind === 'youtube' ? 'youtube' : raw.kind === 'image' ? 'image' : null;
+        if (!kind) continue;
+
+        const id = sanitizeText(raw.id, 64) || `bnr-${crypto.randomUUID().slice(0, 8)}`;
+        const titleAm = sanitizeText(raw.titleAm, 120);
+        const titleEn = sanitizeText(raw.titleEn, 120) || undefined;
+        const subtitleAm = sanitizeText(raw.subtitleAm, 180) || undefined;
+        const subtitleEn = sanitizeText(raw.subtitleEn, 180) || undefined;
+        const active = raw.active !== false;
+        const durationSec =
+          raw.durationSec !== undefined && raw.durationSec !== null && raw.durationSec !== ''
+            ? clampSlideDurationSec(raw.durationSec, slideIntervalSec)
+            : undefined;
+
+        if (kind === 'youtube') {
+          const videoId = extractYouTubeId(raw.youtubeId || raw.mediaUrl);
+          if (!videoId) {
+            return sendJson(res, 400, {
+              success: false,
+              data: null,
+              error: {
+                code: 'INVALID_YOUTUBE_URL',
+                message: 'እባክዎ ትክክለኛ የYouTube ሊንክ ያስገቡ (Please enter a valid YouTube URL).',
+              },
+            });
+          }
+          sanitized.push({
+            id,
+            kind: 'youtube',
+            titleAm: titleAm || 'Maraki Gebeya Video',
+            titleEn,
+            subtitleAm,
+            subtitleEn,
+            mediaUrl: `https://www.youtube.com/watch?v=${videoId}`,
+            youtubeId: videoId,
+            durationSec,
+            active,
+          });
+        } else {
+          const safeImg = sanitizeBannerImageUrl(raw.mediaUrl);
+          if (!safeImg) {
+            return sendJson(res, 400, {
+              success: false,
+              data: null,
+              error: {
+                code: 'INVALID_IMAGE_URL',
+                message: 'እባክዎ ትክክለኛ የምስል ሊንክ ያስገቡ (Please enter a valid image URL or path).',
+              },
+            });
+          }
+          sanitized.push({
+            id,
+            kind: 'image',
+            titleAm: titleAm || 'ማራኪ ገበያ',
+            titleEn,
+            subtitleAm,
+            subtitleEn,
+            mediaUrl: safeImg,
+            durationSec,
+            active,
+          });
+        }
+      }
+      slides = sanitized;
+    }
+
+    const updated: BannerSettings = {
+      autoSlideEnabled,
+      slideIntervalSec,
+      includeLatestListings,
+      latestListingsCount,
+      slides,
+    };
+
+    db.platformSettings = {
+      ...db.platformSettings,
+      bannerSettings: updated,
+    };
+    appendAudit(
+      actor.name,
+      'BANNER_SETTINGS_UPDATED',
+      'banner',
+      'hero',
+      `auto=${autoSlideEnabled} interval=${slideIntervalSec}s latest=${includeLatestListings}(${latestListingsCount}) slides=${slides.length}`,
+      { actorUserId: actor.id, ipAddress: extractClientIp(req), result: 'success' }
+    );
+    persistState(db);
+    broadcastSseEvent('banner_updated', updated);
+    sendJson(res, 200, { success: true, data: updated, error: null });
+  });
+
+  // Admin: Upload a Banner Photo (strict MIME + magic-byte validation, random UUID filename, 5MB max)
+  const MAX_BANNER_IMAGE_BYTES = 5 * 1024 * 1024;
+  const ALLOWED_BANNER_MIMES = new Map<string, string>([
+    ['image/jpeg', 'jpg'],
+    ['image/png', 'png'],
+    ['image/webp', 'webp'],
+    ['image/gif', 'gif'],
+  ]);
+  const BANNER_EXT_TO_MIME: Record<string, string> = {
+    jpg: 'image/jpeg',
+    png: 'image/png',
+    webp: 'image/webp',
+    gif: 'image/gif',
+  };
+
+  function detectBannerMagicMime(buf: Buffer): string | null {
+    if (buf.length < 12) return null;
+    if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+    if (
+      buf[0] === 0x89 &&
+      buf[1] === 0x50 &&
+      buf[2] === 0x4e &&
+      buf[3] === 0x47 &&
+      buf[4] === 0x0d &&
+      buf[5] === 0x0a &&
+      buf[6] === 0x1a &&
+      buf[7] === 0x0a
+    ) {
+      return 'image/png';
+    }
+    if (buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP') {
+      return 'image/webp';
+    }
+    const gifHeader = buf.subarray(0, 6).toString('ascii');
+    if (gifHeader === 'GIF87a' || gifHeader === 'GIF89a') return 'image/gif';
+    return null;
+  }
+
+  app.post('/api/v1/admin/banner/upload', requireAuth, requireAdmin, (req, res) => {
+    const actor = req.authUser!;
+    const rawDataUrl = typeof req.body?.dataUrl === 'string' ? req.body.dataUrl.trim() : '';
+    const match = /^data:(image\/(?:jpeg|png|webp|gif));base64,([A-Za-z0-9+/=]+)$/.exec(rawDataUrl);
+    if (!match) {
+      return sendJson(res, 400, {
+        success: false,
+        data: null,
+        error: {
+          code: 'INVALID_IMAGE_TYPE',
+          message: 'የሚፈቀዱት የፎቶ ዓይነቶች JPG, PNG, WebP ወይም GIF ብቻ ናቸው።',
+        },
+      });
+    }
+
+    const declaredMime = match[1];
+    const buffer = Buffer.from(match[2], 'base64');
+    if (buffer.length === 0 || buffer.length > MAX_BANNER_IMAGE_BYTES) {
+      return sendJson(res, 400, {
+        success: false,
+        data: null,
+        error: {
+          code: 'IMAGE_TOO_LARGE',
+          message: 'የፎቶው መጠን ከ 5MB መብለጥ የለበትም።',
+        },
+      });
+    }
+
+    const sniffedMime = detectBannerMagicMime(buffer);
+    const ext = sniffedMime && sniffedMime === declaredMime ? ALLOWED_BANNER_MIMES.get(sniffedMime) : undefined;
+    if (!ext) {
+      return sendJson(res, 400, {
+        success: false,
+        data: null,
+        error: {
+          code: 'INVALID_IMAGE_CONTENT',
+          message: 'የተመረጠው ፋይል ትክክለኛ ምስል አይደለም።',
+        },
+      });
+    }
+
+    if (!fs.existsSync(BANNER_UPLOAD_DIR)) {
+      fs.mkdirSync(BANNER_UPLOAD_DIR, { recursive: true, mode: 0o700 });
+    }
+    const filename = `bnr-${crypto.randomUUID()}.${ext}`;
+    const targetPath = path.resolve(BANNER_UPLOAD_DIR, filename);
+    if (!targetPath.startsWith(BANNER_UPLOAD_DIR + path.sep)) {
+      return sendJson(res, 400, {
+        success: false,
+        data: null,
+        error: { code: 'INVALID_PATH', message: 'የማይፈቀድ የፋይል መንገድ።' },
+      });
+    }
+
+    fs.writeFileSync(targetPath, buffer, { mode: 0o600 });
+    const url = `/api/v1/banner-media/${filename}`;
+    appendAudit(
+      actor.name,
+      'BANNER_IMAGE_UPLOADED',
+      'banner',
+      filename,
+      `bytes=${buffer.length} mime=${sniffedMime}`,
+      { actorUserId: actor.id, ipAddress: extractClientIp(req), result: 'success' }
+    );
+    sendJson(res, 201, { success: true, data: { url }, error: null });
+  });
+
+  app.get('/api/v1/banner-media/:filename', (req, res) => {
+    const filename = req.params.filename;
+    const match = /^bnr-[0-9a-f-]{36}\.(jpg|png|webp|gif)$/.exec(filename);
+    if (!match) {
+      res.status(404).end();
+      return;
+    }
+    const resolved = path.resolve(BANNER_UPLOAD_DIR, filename);
+    if (!resolved.startsWith(BANNER_UPLOAD_DIR + path.sep) || !fs.existsSync(resolved)) {
+      res.status(404).end();
+      return;
+    }
+    res.setHeader('Content-Type', BANNER_EXT_TO_MIME[match[1]] || 'application/octet-stream');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.sendFile(resolved);
   });
 
   // Admin: Queue a Social Media Post (No-API Publisher)
@@ -2373,6 +2669,251 @@ async function startServer(): Promise<void> {
     }
     persistState(db);
     sendJson(res, 200, { success: true, data: { item: inv, movement }, error: null });
+  });
+
+  // Proforma Requests & B2B RFQ (strictly separated for Merchant shops vs Enterprise organizations)
+  function visibleProformasFor(caller: StoredUser, targetType?: ProformaTargetType): ProformaRequest[] {
+    const all = db.proformaRequests ?? [];
+    const byType = targetType ? all.filter((p) => p.targetType === targetType) : all;
+    if (isStaffRole(caller.role)) return byType;
+    return byType.filter((p) => p.sellerId === caller.id || p.requesterId === caller.id);
+  }
+
+  app.get('/api/v1/proformas', requireAuth, (req, res) => {
+    const caller = req.authUser!;
+    const rawType = sanitizeText(req.query.targetType, 20);
+    const targetType = rawType === 'merchant' || rawType === 'enterprise' ? rawType : undefined;
+    sendJson(res, 200, {
+      success: true,
+      data: visibleProformasFor(caller, targetType),
+      error: null,
+    });
+  });
+
+  app.post('/api/v1/proformas', (req, res) => {
+    const sess = getSession(req);
+    const targetTypeRaw = sanitizeText(req.body?.targetType, 20);
+    if (targetTypeRaw !== 'merchant' && targetTypeRaw !== 'enterprise') {
+      return sendJson(res, 400, {
+        success: false,
+        data: null,
+        error: { code: 'VALIDATION_ERROR', message: 'targetType must be merchant or enterprise.' },
+      });
+    }
+    const targetType: ProformaTargetType = targetTypeRaw;
+    const sellerId = sanitizeText(req.body?.sellerId, 80);
+    const matchedListing = db.listings.find(
+      (l) => l.seller.id === sellerId && l.seller.role === targetType
+    );
+    const fallbackName = sanitizeText(req.body?.sellerName, 120);
+    if (!sellerId || (!matchedListing && !fallbackName)) {
+      return sendJson(res, 400, {
+        success: false,
+        data: null,
+        error: { code: 'VALIDATION_ERROR', message: 'Valid merchant or organization target is required.' },
+      });
+    }
+    const sellerName = matchedListing
+      ? matchedListing.seller.orgName || matchedListing.seller.name
+      : fallbackName;
+
+    const requesterName = sanitizeText(req.body?.requesterName, 100);
+    const requesterPhone = sanitizeText(req.body?.requesterPhone, 40);
+    const requesterEmail = sanitizeText(req.body?.requesterEmail, 120) || undefined;
+    const requesterCompany = sanitizeText(req.body?.requesterCompany, 140) || undefined;
+    const requesterTin = sanitizeText(req.body?.requesterTin, 40) || undefined;
+    const title = sanitizeText(req.body?.title, 160);
+    const notes = sanitizeText(req.body?.notes, 600) || undefined;
+    const deliveryLocation = sanitizeText(req.body?.deliveryLocation, 140) || undefined;
+    const neededByDate = sanitizeText(req.body?.neededByDate, 20) || undefined;
+    const paymentTerms = targetType === 'enterprise' ? sanitizeText(req.body?.paymentTerms, 40) || undefined : undefined;
+    const deliveryTerms = targetType === 'enterprise' ? sanitizeText(req.body?.deliveryTerms, 40) || undefined : undefined;
+    const includeVat = Boolean(req.body?.includeVat);
+
+    if (requesterName.length < 2 || requesterPhone.length < 7) {
+      return sendJson(res, 400, {
+        success: false,
+        data: null,
+        error: { code: 'VALIDATION_ERROR', message: 'Requester name and phone number are required.' },
+      });
+    }
+    if (targetType === 'enterprise' && (!requesterCompany || requesterCompany.length < 2)) {
+      return sendJson(res, 400, {
+        success: false,
+        data: null,
+        error: { code: 'VALIDATION_ERROR', message: 'Company/organization name is required for an enterprise RFQ.' },
+      });
+    }
+
+    const rawItems = Array.isArray(req.body?.items) ? req.body.items : [];
+    const items: ProformaLineItem[] = rawItems
+      .slice(0, MAX_PROFORMA_ITEMS)
+      .map((it: Record<string, unknown>, idx: number) => ({
+        id: `pi-${Date.now().toString(36)}-${idx}-${crypto.randomBytes(2).toString('hex')}`,
+        name: sanitizeText(it?.name, 140),
+        specification: sanitizeText(it?.specification, 160) || undefined,
+        quantity: clampQty(it?.quantity),
+        unit: sanitizeText(it?.unit, 20) || 'pcs',
+      }))
+      .filter((it: ProformaLineItem) => it.name.length > 0);
+
+    if (items.length === 0) {
+      return sendJson(res, 400, {
+        success: false,
+        data: null,
+        error: { code: 'VALIDATION_ERROR', message: 'At least one requested item is required.' },
+      });
+    }
+
+    if (!Array.isArray(db.proformaRequests)) db.proformaRequests = [];
+    const existingOfType = db.proformaRequests.filter((p) => p.targetType === targetType).length;
+    const seq = (targetType === 'enterprise' ? 2001 : 1001) + existingOfType;
+    const now = new Date().toISOString();
+    const record: ProformaRequest = {
+      id: `prf-${targetType === 'enterprise' ? 'e' : 'm'}-${crypto.randomUUID().slice(0, 8)}`,
+      referenceCode: generateProformaReference(targetType, seq),
+      targetType,
+      sellerId,
+      sellerName,
+      requesterId: sess?.user.id,
+      requesterName,
+      requesterPhone,
+      requesterEmail,
+      requesterCompany,
+      requesterTin,
+      title: title || items[0].name,
+      notes,
+      deliveryLocation,
+      neededByDate,
+      paymentTerms,
+      deliveryTerms,
+      includeVat,
+      items,
+      status: 'requested',
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    db.proformaRequests.unshift(record);
+    pushNotification(
+      targetType === 'enterprise' ? `New Enterprise RFQ: ${record.referenceCode}` : `New Shop Proforma: ${record.referenceCode}`,
+      `${requesterCompany || requesterName} requested pricing for ${items.length} item(s) from ${sellerName}.`
+    );
+    appendAudit(sess?.user.name || requesterName, 'PROFORMA_REQUESTED', 'proforma', record.id, `${record.referenceCode} → ${sellerName}`, {
+      actorUserId: sess?.user.id,
+      ipAddress: extractClientIp(req),
+      result: 'success',
+    });
+    persistState(db);
+    broadcastSseEvent('proforma_updated', { id: record.id, targetType: record.targetType, status: record.status });
+    sendJson(res, 201, { success: true, data: record, error: null });
+  });
+
+  app.post('/api/v1/proformas/:id/quote', requireAuth, (req, res) => {
+    const actor = req.authUser!;
+    const list = db.proformaRequests ?? [];
+    const record = list.find((p) => p.id === req.params.id);
+    if (!record) {
+      return sendJson(res, 404, { success: false, data: null, error: { code: 'NOT_FOUND', message: 'Proforma request not found.' } });
+    }
+    if (!isStaffRole(actor.role) && actor.id !== record.sellerId) {
+      return sendJson(res, 403, { success: false, data: null, error: { code: 'FORBIDDEN', message: 'Only the target shop/organization or admin can price this proforma.' } });
+    }
+    if (record.status === 'accepted' || record.status === 'cancelled') {
+      return sendJson(res, 409, { success: false, data: null, error: { code: 'CONFLICT', message: 'Accepted or cancelled proformas cannot be re-quoted.' } });
+    }
+
+    const rawPriceItems = Array.isArray(req.body?.items) ? req.body.items : [];
+    const priceMap = new Map<string, { unitPriceEtb: number; available: boolean; itemNote?: string }>();
+    for (const raw of rawPriceItems) {
+      const id = sanitizeText(raw?.id, 60);
+      if (!id) continue;
+      priceMap.set(id, {
+        unitPriceEtb: clampMoney(raw?.unitPriceEtb),
+        available: raw?.available !== false,
+        itemNote: sanitizeText(raw?.itemNote, 200) || undefined,
+      });
+    }
+
+    record.items = record.items.map((item) => {
+      const p = priceMap.get(item.id);
+      if (!p) return item;
+      return {
+        ...item,
+        available: p.available,
+        unitPriceEtb: p.available ? p.unitPriceEtb : undefined,
+        itemNote: p.itemNote,
+      };
+    });
+
+    const includeVat = typeof req.body?.includeVat === 'boolean' ? req.body.includeVat : Boolean(record.includeVat);
+    const discountEtb = clampMoney(req.body?.discountEtb ?? 0);
+    const deliveryFeeEtb = clampMoney(req.body?.deliveryFeeEtb ?? 0, 50_000_000);
+    const totals = calculateProformaTotals(record.items, { includeVat, discountEtb, deliveryFeeEtb });
+
+    if (totals.pricedCount === 0 && totals.unavailableCount === 0) {
+      return sendJson(res, 400, { success: false, data: null, error: { code: 'VALIDATION_ERROR', message: 'Provide unit prices for requested items.' } });
+    }
+
+    record.includeVat = includeVat;
+    record.discountEtb = totals.discountEtb;
+    record.deliveryFeeEtb = totals.deliveryFeeEtb;
+    record.subtotalEtb = totals.subtotalEtb;
+    record.vatAmountEtb = totals.vatAmountEtb;
+    record.totalEtb = totals.totalEtb;
+    record.validUntil = sanitizeText(req.body?.validUntil, 20) || undefined;
+    record.sellerTin = sanitizeText(req.body?.sellerTin, 40) || undefined;
+    record.quoteReference = sanitizeText(req.body?.quoteReference, 60) || undefined;
+    record.sellerNote = sanitizeText(req.body?.sellerNote, 600) || undefined;
+    record.status = 'quoted';
+    const now = new Date().toISOString();
+    record.quotedAt = now;
+    record.updatedAt = now;
+
+    pushNotification(
+      `Proforma quoted: ${record.referenceCode}`,
+      `${record.sellerName} sent pricing totaling ${totals.totalEtb.toLocaleString('en-US')} ETB.`
+    );
+    appendAudit(actor.name, 'PROFORMA_QUOTED', 'proforma', record.id, `${record.referenceCode} = ${totals.totalEtb} ETB`, {
+      actorUserId: actor.id,
+      ipAddress: extractClientIp(req),
+      result: 'success',
+    });
+    persistState(db);
+    broadcastSseEvent('proforma_updated', { id: record.id, targetType: record.targetType, status: record.status });
+    sendJson(res, 200, { success: true, data: record, error: null });
+  });
+
+  app.post('/api/v1/proformas/:id/respond', requireAuth, (req, res) => {
+    const actor = req.authUser!;
+    const record = (db.proformaRequests ?? []).find((p) => p.id === req.params.id);
+    if (!record) {
+      return sendJson(res, 404, { success: false, data: null, error: { code: 'NOT_FOUND', message: 'Proforma request not found.' } });
+    }
+    if (!isStaffRole(actor.role) && actor.id !== record.requesterId) {
+      return sendJson(res, 403, { success: false, data: null, error: { code: 'FORBIDDEN', message: 'Only the requester or admin can respond to this quote.' } });
+    }
+    const nextStatus = sanitizeText(req.body?.status, 20);
+    if (nextStatus !== 'accepted' && nextStatus !== 'declined' && nextStatus !== 'cancelled') {
+      return sendJson(res, 400, { success: false, data: null, error: { code: 'VALIDATION_ERROR', message: 'Status must be accepted, declined, or cancelled.' } });
+    }
+    record.status = nextStatus;
+    const now = new Date().toISOString();
+    record.respondedAt = now;
+    record.updatedAt = now;
+
+    pushNotification(
+      `Proforma ${nextStatus}: ${record.referenceCode}`,
+      `${record.requesterCompany || record.requesterName} marked ${record.referenceCode} as ${nextStatus}.`
+    );
+    appendAudit(actor.name, `PROFORMA_${nextStatus.toUpperCase()}`, 'proforma', record.id, `${record.referenceCode}`, {
+      actorUserId: actor.id,
+      ipAddress: extractClientIp(req),
+      result: 'success',
+    });
+    persistState(db);
+    broadcastSseEvent('proforma_updated', { id: record.id, targetType: record.targetType, status: record.status });
+    sendJson(res, 200, { success: true, data: record, error: null });
   });
 
   // Reports & Support Tickets
